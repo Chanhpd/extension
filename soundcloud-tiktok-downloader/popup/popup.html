@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SoundCloud &amp; TikTok Downloader Pro</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Top Header -->
+    <header class="header">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="Logo" class="brand__logo" />
+        <div class="brand__text">
+          <h1 class="brand__title">SC &amp; TikTok Downloader</h1>
+          <span class="brand__subtitle">SoundCloud Audio &bull; TikTok MP4 / MP3</span>
+        </div>
+      </div>
+      <div class="status-pill" id="authStatusPill" title="API connection status">
+        <span class="status-dot" id="authStatusDot"></span>
+        <span id="authStatusText">Ready</span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" data-tab="download" role="tab" aria-selected="true">
+        Download
+      </button>
+      <button class="tab" data-tab="queue" role="tab" aria-selected="false">
+        Downloads
+        <span class="tab__badge hidden" id="activeCountBadge">0</span>
+      </button>
+      <button class="tab" data-tab="settings" role="tab" aria-selected="false">
+        Settings
+      </button>
+    </nav>
+
+    <!-- Global Banner / Feedback -->
+    <div class="banner hidden" id="statusBanner"></div>
+
+    <!-- TAB 1: DOWNLOAD -->
+    <main class="panel is-active" id="panel-download">
+      <!-- URL Input Form -->
+      <form class="url-form" id="urlForm">
+        <div class="url-input-wrap">
+          <input
+            type="text"
+            id="urlInput"
+            class="url-input"
+            placeholder="Paste SoundCloud or TikTok link..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="icon-btn hidden" id="clearUrlBtn" title="Clear">
+            &times;
+          </button>
+        </div>
+        <button type="submit" class="btn btn--primary" id="resolveBtn">
+          Load
+        </button>
+      </form>
+
+      <!-- SoundCloud Format Quick Selector (shown for SoundCloud links) -->
+      <div class="format-bar" id="scFormatBar">
+        <span class="format-bar__label">Format:</span>
+        <div class="segmented" id="formatSegmented">
+          <button type="button" class="seg-btn is-active" data-format="mp3">MP3</button>
+          <button type="button" class="seg-btn" data-format="aac">M4A (Fast)</button>
+          <button type="button" class="seg-btn" data-format="original">Original</button>
+        </div>
+      </div>
+
+      <!-- Quick Cover Art / SFW Controls -->
+      <div class="quick-opts">
+        <label class="checkbox-label">
+          <input type="checkbox" id="quickEmbedCover" checked />
+          <span>Embed cover art in MP3</span>
+        </label>
+        <label class="checkbox-label" title="Hide cover thumbnails inside the extension popup">
+          <input type="checkbox" id="quickHideCovers" />
+          <span>Hide thumbnails</span>
+        </label>
+      </div>
+
+      <!-- Loading State -->
+      <div class="card loading-card hidden" id="loadingCard">
+        <div class="spinner"></div>
+        <span id="loadingText">Inspecting link...</span>
+      </div>
+
+      <!-- Empty / Non-Supported State -->
+      <div class="card empty-card hidden" id="emptyCard">
+        <div class="empty-card__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 3v12" />
+            <path d="m7 11 5 5 5-5" />
+            <path d="M5 20h14" />
+          </svg>
+        </div>
+        <p class="empty-card__title" id="emptyTitle">Open SoundCloud or TikTok</p>
+        <p class="empty-card__desc" id="emptyDesc">
+          Browse <code>soundcloud.com</code> or <code>tiktok.com</code>, or paste any video/track link above to download MP4 or MP3.
+        </p>
+      </div>
+
+      <!-- Single SoundCloud Track Preview Card -->
+      <section class="card track-card hidden" id="trackCard">
+        <div class="track-card__top">
+          <img id="trackArt" class="track-card__art" alt="Cover artwork" />
+          <div class="track-card__meta">
+            <div class="track-card__badges" id="trackBadges"></div>
+            <h2 class="track-card__title" id="trackTitle">Track Title</h2>
+            <p class="track-card__artist" id="trackArtist">Artist Name</p>
+            <div class="track-card__sub">
+              <span id="trackDuration">0:00</span>
+              <span id="trackGenre"></span>
+            </div>
+          </div>
+        </div>
+        <div class="track-card__actions">
+          <button type="button" class="btn btn--primary btn--full" id="downloadTrackBtn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 3v12" />
+              <path d="m7 11 5 5 5-5" />
+              <path d="M5 20h14" />
+            </svg>
+            <span>Download Audio</span>
+          </button>
+          <button type="button" class="btn btn--ghost" id="downloadArtworkBtn" title="Download high-res cover image">
+            Cover
+          </button>
+        </div>
+      </section>
+
+      <!-- TikTok Video Preview Card -->
+      <section class="card track-card tiktok-card hidden" id="tiktokCard">
+        <div class="track-card__top">
+          <img id="tiktokArt" class="track-card__art tiktok-card__art" alt="TikTok thumbnail" />
+          <div class="track-card__meta">
+            <div class="track-card__badges" id="tiktokBadges"></div>
+            <h2 class="track-card__title" id="tiktokTitle">TikTok Video</h2>
+            <p class="track-card__artist" id="tiktokArtist">@creator</p>
+            <div class="track-card__sub">
+              <span id="tiktokDuration">0:00</span>
+              <span id="tiktokMusic" class="truncate"></span>
+            </div>
+          </div>
+        </div>
+        <div class="tiktok-card__actions">
+          <button type="button" class="btn btn--tiktok-mp4 btn--full" id="downloadTikTokMp4Btn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 3v12" />
+              <path d="m7 11 5 5 5-5" />
+              <path d="M5 20h14" />
+            </svg>
+            <span>Download MP4</span>
+          </button>
+          <button type="button" class="btn btn--tiktok-mp3 btn--full" id="downloadTikTokMp3Btn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+            <span>Download MP3</span>
+          </button>
+        </div>
+        <div class="tiktok-card__secondary">
+          <button type="button" class="btn btn--ghost btn--sm btn--full" id="downloadTikTokCoverBtn">
+            Save Cover Thumbnail
+          </button>
+        </div>
+      </section>
+
+      <!-- SoundCloud Playlist Preview Card -->
+      <section class="card playlist-card hidden" id="playlistCard">
+        <div class="playlist-header">
+          <img id="playlistArt" class="playlist-header__art" alt="Playlist cover" />
+          <div class="playlist-header__info">
+            <span class="badge badge--orange">Playlist</span>
+            <h2 class="playlist-header__title" id="playlistTitle">Playlist Title</h2>
+            <p class="playlist-header__meta" id="playlistMeta">0 tracks</p>
+          </div>
+        </div>
+
+        <div class="playlist-toolbar">
+          <label class="checkbox-label">
+            <input type="checkbox" id="selectAllTracks" checked />
+            <span>Select all (<span id="selectedCount">0</span>)</span>
+          </label>
+          <button type="button" class="btn btn--primary btn--sm" id="downloadPlaylistBtn">
+            Download Selected
+          </button>
+        </div>
+
+        <div class="playlist-list" id="playlistTrackList"></div>
+      </section>
+    </main>
+
+    <!-- TAB 2: QUEUE & HISTORY -->
+    <main class="panel" id="panel-queue">
+      <div class="queue-header">
+        <span class="section-label">Active &amp; Recent</span>
+        <button type="button" class="link-btn" id="clearHistoryBtn">Clear completed</button>
+      </div>
+      <div class="queue-list" id="queueList"></div>
+      <div class="empty-mini hidden" id="queueEmpty">
+        No downloads yet. Open any SoundCloud track or TikTok video to start.
+      </div>
+    </main>
+
+    <!-- TAB 3: SETTINGS -->
+    <main class="panel" id="panel-settings">
+      <div class="settings-group">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">SoundCloud API Connection</div>
+            <div class="setting-desc" id="apiStatusDetail">Checking SoundCloud client_id...</div>
+          </div>
+          <button type="button" class="btn btn--ghost btn--sm" id="refreshClientIdBtn">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <label class="field">
+          <span class="field__label">Default SoundCloud Format</span>
+          <select id="settingFormat" class="select">
+            <option value="mp3">MP3 (192kbps — Auto-convert M4A → MP3)</option>
+            <option value="aac">M4A / AAC (Native SoundCloud — Instant)</option>
+            <option value="original">Original Artist File (when enabled)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Default TikTok Format</span>
+          <select id="settingTikTokFormat" class="select">
+            <option value="mp4">MP4 Video (No-Watermark HD)</option>
+            <option value="mp3">MP3 Audio Only</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Filename Template</span>
+          <select id="settingFilename" class="select">
+            <option value="{title}">Title only (Default)</option>
+            <option value="{artist} - {title}">Creator - Title</option>
+            <option value="{artist} - {title} [{id}]">Creator - Title [ID]</option>
+          </select>
+        </label>
+
+        <div class="field-row">
+          <label class="field" style="flex: 1;">
+            <span class="field__label">Subfolder in Downloads</span>
+            <input type="text" id="settingFolder" class="input" placeholder="MediaDownloader" />
+          </label>
+          <label class="field" style="width: 110px;">
+            <span class="field__label">Parallel</span>
+            <select id="settingConcurrent" class="select">
+              <option value="1">1 item</option>
+              <option value="2">2 items</option>
+              <option value="3">3 items</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="toggle-row">
+          <div>
+            <div class="setting-title">Embed ID3v2 Text Tags</div>
+            <div class="setting-desc">Write title, artist, album, and year into downloaded MP3 files</div>
+          </div>
+          <input type="checkbox" id="settingEmbedMeta" class="switch" />
+        </label>
+
+        <label class="toggle-row">
+          <div>
+            <div class="setting-title">Embed Cover Art in Audio</div>
+            <div class="setting-desc">Attach cover image inside MP3 files (turn off to download without cover art)</div>
+          </div>
+          <input type="checkbox" id="settingEmbedCover" class="switch" />
+        </label>
+
+        <label class="toggle-row">
+          <div>
+            <div class="setting-title">Hide Cover Previews (SFW Mode)</div>
+            <div class="setting-desc">Hide track &amp; video cover thumbnails inside the extension popup</div>
+          </div>
+          <input type="checkbox" id="settingHideCovers" class="switch" />
+        </label>
+
+        <label class="toggle-row">
+          <div>
+            <div class="setting-title">Show In-Page Buttons</div>
+            <div class="setting-desc">Inject Download buttons on SoundCloud &amp; TikTok pages</div>
+          </div>
+          <input type="checkbox" id="settingShowButtons" class="switch" />
+        </label>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

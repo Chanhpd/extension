@@ -1,0 +1,114 @@
+{
+  "manifest_version": 3,
+  "name": "SoundCloud & TikTok Downloader Pro",
+  "short_name": "SC & TT DL",
+  "version": "1.1.0",
+  "description": "Download SoundCloud audio/playlists (MP3, M4A/AAC, Original) and TikTok videos (No-Watermark MP4 & MP3 audio) with embedded metadata.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "SoundCloud & TikTok Downloader Pro",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "downloads",
+    "storage",
+    "webRequest",
+    "declarativeNetRequest",
+    "offscreen",
+    "tabs"
+  ],
+  "host_permissions": [
+    "*://*.soundcloud.com/*",
+    "*://*.sndcdn.com/*",
+    "*://*.soundcloud.cloud/*",
+    "*://on.soundcloud.com/*",
+    "*://*.tiktok.com/*",
+    "*://*.tiktokcdn.com/*",
+    "*://*.tiktokcdn-us.com/*",
+    "*://*.tiktokcdn-eu.com/*",
+    "*://*.tiktokv.com/*",
+    "*://*.muscdn.com/*",
+    "*://*.byteoversea.com/*",
+    "*://*.ibytedtos.com/*",
+    "*://*.tikwm.com/*"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "tiktok_headers",
+        "enabled": true,
+        "path": "rules/dnr-rules.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://soundcloud.com/*",
+        "*://m.soundcloud.com/*"
+      ],
+      "js": [
+        "content/content.js"
+      ],
+      "css": [
+        "content/content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://www.tiktok.com/*",
+        "*://tiktok.com/*",
+        "*://m.tiktok.com/*"
+      ],
+      "js": [
+        "content/tiktok-bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://www.tiktok.com/*",
+        "*://tiktok.com/*",
+        "*://m.tiktok.com/*"
+      ],
+      "js": [
+        "content/tiktok-content.js"
+      ],
+      "css": [
+        "content/tiktok-content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/*"
+      ],
+      "matches": [
+        "*://soundcloud.com/*",
+        "*://m.soundcloud.com/*",
+        "*://www.tiktok.com/*",
+        "*://tiktok.com/*",
+        "*://m.tiktok.com/*"
+      ]
+    }
+  ]
+}

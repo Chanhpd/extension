@@ -1,0 +1,15 @@
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Chrome auto-generated extension metadata (DNR indexed rulesets)
+_metadata/
+
+# Build & package artifacts
+*.crx
+*.pem
+*.zip
+node_modules/

@@ -1,0 +1,179 @@
+/* In-page SoundCloud Downloader Pro UI styles */
+
+.scdl-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  height: 26px !important;
+  padding: 0 10px !important;
+  margin-left: 5px !important;
+  border-radius: 4px !important;
+  border: 1px solid #ff5500 !important;
+  background: linear-gradient(135deg, #ff6b1a 0%, #ff4500 100%) !important;
+  color: #ffffff !important;
+  font-family: Interstate, "Lucida Grande", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+  position: relative !important;
+  overflow: hidden !important;
+  transition: transform 0.14s ease, box-shadow 0.16s ease, opacity 0.16s ease, background 0.16s ease !important;
+  vertical-align: middle !important;
+  box-shadow: 0 1px 4px rgba(255, 85, 0, 0.25) !important;
+  box-sizing: border-box !important;
+}
+
+.scdl-btn:hover {
+  transform: translateY(-0.5px) !important;
+  box-shadow: 0 3px 10px rgba(255, 85, 0, 0.4) !important;
+  filter: brightness(1.06) !important;
+}
+
+.scdl-btn:active {
+  transform: translateY(0) scale(0.98) !important;
+}
+
+.scdl-btn--medium {
+  height: 30px !important;
+  padding: 0 12px !important;
+  font-size: 13px !important;
+}
+
+.scdl-btn--compact {
+  height: 22px !important;
+  padding: 0 7px !important;
+  font-size: 11px !important;
+  margin-left: 4px !important;
+}
+
+.scdl-btn--icon {
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  margin-left: 6px !important;
+}
+
+.scdl-btn__icon {
+  width: 13px !important;
+  height: 13px !important;
+  flex-shrink: 0 !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2.2 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+
+.scdl-btn--compact .scdl-btn__icon {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+.scdl-btn__progress {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: 0%;
+  background: rgba(255, 255, 255, 0.25) !important;
+  pointer-events: none !important;
+  transition: width 0.2s ease !important;
+}
+
+.scdl-btn__content {
+  position: relative !important;
+  z-index: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+/* Button states */
+.scdl-btn.is-busy {
+  background: linear-gradient(135deg, #2b2d36 0%, #1d1f26 100%) !important;
+  border-color: #ff6b1a !important;
+  color: #ffb88c !important;
+}
+
+.scdl-btn.is-done {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important;
+  border-color: #22c55e !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 6px rgba(22, 163, 74, 0.3) !important;
+}
+
+.scdl-btn.is-error {
+  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+}
+
+@keyframes scdl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.scdl-spin {
+  animation: scdl-spin 0.85s linear infinite !important;
+}
+
+/* Floating Toast Container */
+#scdl-toast-container {
+  position: fixed;
+  right: 18px;
+  bottom: 62px;
+  z-index: 2147483640;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.scdl-toast {
+  pointer-events: auto;
+  min-width: 240px;
+  max-width: 340px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(18, 19, 24, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  color: #f4f5f7;
+  font-size: 12.5px;
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: scdl-toast-in 0.22s ease forwards;
+}
+
+.scdl-toast--success {
+  border-left: 3px solid #22c55e;
+}
+
+.scdl-toast--error {
+  border-left: 3px solid #ef4444;
+}
+
+.scdl-toast--info {
+  border-left: 3px solid #ff5500;
+}
+
+@keyframes scdl-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
