@@ -19,6 +19,26 @@
   const SPINNER_SVG = `<svg class="ttdl-btn__icon ttdl-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M21 12a9 9 0 0 0-9-9"/></svg>`;
   const CHECK_SVG = `<svg class="ttdl-btn__icon" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
 
+  function safeSendMessage(payload, callback) {
+    try {
+      if (!chrome?.runtime?.id) {
+        if (callback) callback(null, new Error('Extension context invalidated'));
+        return;
+      }
+      if (callback) {
+        chrome.runtime.sendMessage(payload, (res) => {
+          const err = chrome.runtime.lastError || null;
+          callback(res, err);
+        });
+      } else {
+        const p = chrome.runtime.sendMessage(payload);
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch (err) {
+      if (callback) callback(null, err);
+    }
+  }
+
   function showToast(message, variant = 'info', duration = 3400) {
     let container = document.getElementById('ttdl-toast-container');
     if (!container) {
@@ -233,8 +253,8 @@
         payload.url = info.permalinkUrl;
       }
 
-      chrome.runtime.sendMessage(payload, (res) => {
-        if (chrome.runtime.lastError) {
+      safeSendMessage(payload, (res, err) => {
+        if (err) {
           setBtnState(btn, 'error', 'Retry');
           showToast('Extension updated — refresh this TikTok tab.', 'error');
           return;
@@ -388,9 +408,7 @@
       for (const item of event.data.items) {
         if (item?.id) localCache.set(item.id, item);
       }
-      chrome.runtime
-        .sendMessage({ type: 'CACHE_TIKTOK_ITEMS', items: event.data.items })
-        .catch(() => {});
+      safeSendMessage({ type: 'CACHE_TIKTOK_ITEMS', items: event.data.items });
     }
   });
 
@@ -442,8 +460,8 @@
     return false;
   });
 
-  chrome.runtime.sendMessage({ type: 'GET_STATE' }, (res) => {
-    if (chrome.runtime.lastError || !res?.ok) {
+  safeSendMessage({ type: 'GET_STATE' }, (res, err) => {
+    if (err || !res?.ok) {
       scheduleScan();
       return;
     }

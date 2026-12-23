@@ -72,6 +72,26 @@
     }
   }
 
+  function safeSendMessage(payload, callback) {
+    try {
+      if (!chrome?.runtime?.id) {
+        if (callback) callback(null, new Error('Extension context invalidated'));
+        return;
+      }
+      if (callback) {
+        chrome.runtime.sendMessage(payload, (res) => {
+          const err = chrome.runtime.lastError || null;
+          callback(res, err);
+        });
+      } else {
+        const p = chrome.runtime.sendMessage(payload);
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch (err) {
+      if (callback) callback(null, err);
+    }
+  }
+
   function showToast(message, variant = 'info', duration = 3200) {
     let container = document.getElementById('scdl-toast-container');
     if (!container) {
@@ -135,29 +155,26 @@
     // Immediate optimistic busy feedback
     setButtonVisual(btn, { state: 'busy', text: 'Starting...', progress: 4 });
 
-    chrome.runtime.sendMessage(
-      { type: 'ENQUEUE_DOWNLOAD', url },
-      (res) => {
-        if (chrome.runtime.lastError) {
-          setButtonVisual(btn, { state: 'error', text: 'Retry', progress: 0 });
-          showToast('Extension reloaded — please refresh the tab.', 'error');
-          return;
-        }
-        if (!res?.ok) {
-          setButtonVisual(btn, { state: 'error', text: 'Retry', progress: 0 });
-          showToast(res?.error || 'Failed to start download.', 'error', 4200);
-          return;
-        }
-        if (res.kind === 'playlist') {
-          const count = res.jobs?.length || 0;
-          showToast(`Queued ${count} tracks from "${res.title || 'Playlist'}"`, 'info', 3800);
-          setButtonVisual(btn, { state: 'done', text: `Queued (${count})`, progress: 100 });
-        } else {
-          const title = res.jobs?.[0]?.track?.title || res.job?.track?.title || 'Track';
-          showToast(`Downloading: ${title}`, 'info', 2500);
-        }
+    safeSendMessage({ type: 'ENQUEUE_DOWNLOAD', url }, (res, err) => {
+      if (err) {
+        setButtonVisual(btn, { state: 'error', text: 'Retry', progress: 0 });
+        showToast('Extension reloaded — please refresh the tab.', 'error');
+        return;
       }
-    );
+      if (!res?.ok) {
+        setButtonVisual(btn, { state: 'error', text: 'Retry', progress: 0 });
+        showToast(res?.error || 'Failed to start download.', 'error', 4200);
+        return;
+      }
+      if (res.kind === 'playlist') {
+        const count = res.jobs?.length || 0;
+        showToast(`Queued ${count} tracks from "${res.title || 'Playlist'}"`, 'info', 3800);
+        setButtonVisual(btn, { state: 'done', text: `Queued (${count})`, progress: 100 });
+      } else {
+        const title = res.jobs?.[0]?.track?.title || res.job?.track?.title || 'Track';
+        showToast(`Downloading: ${title}`, 'info', 2500);
+      }
+    });
   }
 
   function setButtonVisual(btn, { state, text, progress = 0, tooltip = '' }) {
@@ -476,8 +493,8 @@
   });
 
   // Initial hydration from background state
-  chrome.runtime.sendMessage({ type: 'GET_STATE' }, (res) => {
-    if (chrome.runtime.lastError || !res?.ok) {
+  safeSendMessage({ type: 'GET_STATE' }, (res, err) => {
+    if (err || !res?.ok) {
       scheduleScan();
       return;
     }

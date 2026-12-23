@@ -1,12 +1,14 @@
-// Background Service Worker for SoundCloud & TikTok Downloader Pro (Manifest V3)
+// Background Service Worker for Media Downloader Pro (SoundCloud, TikTok & Facebook) — Manifest V3
 // - SoundCloud: passively captures client_id & OAuth token, resolves tracks/playlists/HLS
 // - TikTok: caches live video/music metadata from TikTok tabs, resolves URLs for MP4 (No-WM) & MP3
+// - Facebook: caches live video/Reel metadata & fbcdn streams, resolves HD/SD MP4 (Progressive & DASH mux) + MP3
 // - Manages concurrent download queue, offscreen Blob assembly, and Chrome Downloads API
 
 import {
   DEFAULT_SETTINGS,
   buildFilename,
   detectPlatform,
+  extractFacebookVideoId,
   extractTikTokVideoId,
   getHighResArtwork,
   sanitizeFilename,
@@ -25,6 +27,14 @@ import {
   cacheTikTokItems,
   resolveTikTokUrl,
 } from './lib/tiktok-api.js';
+import {
+  buildFacebookStreamPlan,
+  cacheFacebookItems,
+  classifyFbVideoCodec,
+  decodeFbEfgParam,
+  resolveFacebookUrl,
+  stripFbByteRange,
+} from './lib/facebook-api.js';
 
 const SETTINGS_KEY = 'sc_settings';
 const HISTORY_KEY = 'sc_download_history';
@@ -38,6 +48,8 @@ const lastPlayedScByTabId = new Map(); // tabId -> { trackId, timestamp }
 let lastPlayedScGlobal = null;
 const liveTtVideoByTabId = new Map(); // tabId -> string[] of recent MP4 CDN URLs played on TikTok
 const liveTtVideoById = new Map(); // videoId -> string[]
+const liveFbMediaByTabId = new Map(); // tabId -> { progressiveHd, progressiveSd, dashVideo, dashAudio }
+const liveFbMediaById = new Map(); // videoId/assetId -> { progressiveHd, progressiveSd, dashVideo, dashAudio }
 let cachedSettings = null;
 let creatingOffscreenPromise = null;
 
@@ -140,6 +152,109 @@ chrome.webRequest.onResponseStarted.addListener(
       '*://*.tiktokv.com/*',
       '*://*.byteoversea.com/*',
     ],
+  },
+  ['responseHeaders']
+);
+
+function createFbBucket() {
+  return { progressiveHd: [], progressiveSd: [], dashVideo: [], dashAudio: [] };
+}
+
+function pushUniqueUrl(list, url, max = 6) {
+  if (!url) return list;
+  return [url, ...list.filter((u) => u !== url)].slice(0, max);
+}
+
+function pushUniqueStream(list, entry, max = 8) {
+  if (!entry?.url) return list;
+  return [entry, ...list.filter((e) => e.url !== entry.url)].slice(0, max);
+}
+
+// Passive Facebook fbcdn.net stream capture (progressive + DASH video/audio with byte-range stripped)
+chrome.webRequest.onResponseStarted.addListener(
+  (details) => {
+    if (details.tabId < 0 || details.statusCode < 200 || details.statusCode >= 300) return;
+    const urlStr = details.url || '';
+    if (!urlStr.includes('.mp4') && !urlStr.includes('efg=')) return;
+
+    const headers = details.responseHeaders || [];
+    let contentType = '';
+    for (const h of headers) {
+      if (h.name.toLowerCase() === 'content-type') {
+        contentType = (h.value || '').toLowerCase();
+        break;
+      }
+    }
+
+    const isMedia =
+      contentType.includes('video/mp4') ||
+      contentType.includes('audio/mp4') ||
+      (contentType.includes('application/octet-stream') && urlStr.includes('.mp4'));
+    if (!isMedia) return;
+
+    const cleanFullUrl = stripFbByteRange(urlStr);
+    if (!cleanFullUrl) return;
+
+    const efg = decodeFbEfgParam(cleanFullUrl);
+    const vencodeTag = String(efg?.vencode_tag || '').toLowerCase();
+    const assetId = efg?.xpv_asset_id ? String(efg.xpv_asset_id) : '';
+
+    const isAudio =
+      contentType.includes('audio/') ||
+      vencodeTag.includes('audio') ||
+      vencodeTag.includes('aac') ||
+      vencodeTag.includes('opus');
+    const isDash =
+      vencodeTag.includes('dash') ||
+      urlStr.includes('bytestart=') ||
+      urlStr.includes('byteend=');
+    const heightMatch = vencodeTag.match(/(\d{3,4})p/);
+    const guessedHeight = heightMatch ? parseInt(heightMatch[1], 10) : 0;
+    const detectedCodec = classifyFbVideoCodec('', cleanFullUrl);
+    const isAvc = detectedCodec === 'h264' || detectedCodec === 'hevc';
+
+    const recordIntoBucket = (bucket) => {
+      if (isAudio) {
+        bucket.dashAudio = pushUniqueStream(bucket.dashAudio, {
+          url: cleanFullUrl,
+          bandwidth: 0,
+          isMp4: true,
+        });
+      } else if (isDash) {
+        bucket.dashVideo = pushUniqueStream(bucket.dashVideo, {
+          url: cleanFullUrl,
+          codec: detectedCodec,
+          width: 0,
+          height: guessedHeight,
+          bandwidth: 0,
+          isAvcMp4: isAvc,
+        });
+        bucket.dashVideo.sort((a, b) => {
+          if (a.isAvcMp4 !== b.isAvcMp4) return a.isAvcMp4 ? -1 : 1;
+          return (b.height || 0) - (a.height || 0);
+        });
+      } else if (guessedHeight >= 720 || vencodeTag.includes('_hd')) {
+        bucket.progressiveHd = pushUniqueUrl(bucket.progressiveHd, cleanFullUrl);
+      } else {
+        bucket.progressiveSd = pushUniqueUrl(bucket.progressiveSd, cleanFullUrl);
+      }
+    };
+
+    const tabBucket = liveFbMediaByTabId.get(details.tabId) || createFbBucket();
+    recordIntoBucket(tabBucket);
+    liveFbMediaByTabId.set(details.tabId, tabBucket);
+
+    if (assetId && /^\d{6,22}$/.test(assetId)) {
+      const idBucket = liveFbMediaById.get(assetId) || createFbBucket();
+      recordIntoBucket(idBucket);
+      liveFbMediaById.set(assetId, idBucket);
+      if (liveFbMediaById.size > 120) {
+        liveFbMediaById.delete(liveFbMediaById.keys().next().value);
+      }
+    }
+  },
+  {
+    urls: ['*://*.fbcdn.net/*'],
   },
   ['responseHeaders']
 );
@@ -284,16 +399,37 @@ function getLiveTikTokUrls(url, tabId) {
   return urls;
 }
 
+function getLiveFacebookMedia(url, tabId) {
+  const merged = createFbBucket();
+  const vid = extractFacebookVideoId(url || '');
+  const sources = [];
+  if (vid && liveFbMediaById.has(vid)) sources.push(liveFbMediaById.get(vid));
+  if (typeof tabId === 'number' && tabId >= 0 && liveFbMediaByTabId.has(tabId)) {
+    sources.push(liveFbMediaByTabId.get(tabId));
+  }
+  for (const src of sources) {
+    merged.progressiveHd.push(...(src.progressiveHd || []));
+    merged.progressiveSd.push(...(src.progressiveSd || []));
+    merged.dashVideo.push(...(src.dashVideo || []));
+    merged.dashAudio.push(...(src.dashAudio || []));
+  }
+  return merged;
+}
+
 async function resolveAnyUrl(rawUrl, options = {}) {
   const platform = detectPlatform(rawUrl);
   if (platform === 'tiktok') {
     const liveMediaUrls = getLiveTikTokUrls(rawUrl, options.tabId);
     return resolveTikTokUrl(rawUrl, { ...options, liveMediaUrls });
   }
+  if (platform === 'facebook') {
+    const liveMedia = getLiveFacebookMedia(rawUrl, options.tabId);
+    return resolveFacebookUrl(rawUrl, { ...options, liveMedia });
+  }
   if (platform === 'soundcloud') {
     return resolveSoundCloudUrl(rawUrl);
   }
-  throw new Error('Unsupported URL. Please paste a SoundCloud or TikTok link.');
+  throw new Error('Unsupported URL. Please paste a SoundCloud, TikTok, or Facebook link.');
 }
 
 // ---------------------------------------------------------------------------
@@ -330,6 +466,10 @@ function broadcastEvent(payload) {
         '*://www.tiktok.com/*',
         '*://tiktok.com/*',
         '*://m.tiktok.com/*',
+        '*://www.facebook.com/*',
+        '*://facebook.com/*',
+        '*://m.facebook.com/*',
+        '*://web.facebook.com/*',
       ],
     },
     (tabs) => {
@@ -390,7 +530,7 @@ async function enqueueTrackJob(track, formatOverride = null, extra = {}) {
 async function enqueueByUrl(rawUrl, formatOverride = null, extra = {}) {
   const platform = detectPlatform(rawUrl);
   if (!platform) {
-    throw new Error('Please provide a valid SoundCloud or TikTok URL.');
+    throw new Error('Please provide a valid SoundCloud, TikTok, or Facebook URL.');
   }
 
   const placeholderId = createJobId();
@@ -400,7 +540,7 @@ async function enqueueByUrl(rawUrl, formatOverride = null, extra = {}) {
     track: {
       id: null,
       platform,
-      title: rawUrl.replace(/^https?:\/\/(www\.|m\.|vt\.|vm\.|on\.)?(soundcloud|tiktok)\.com\//i, ''),
+      title: rawUrl.replace(/^https?:\/\/(www\.|m\.|web\.|vt\.|vm\.|on\.)?(soundcloud|tiktok|facebook)\.com\//i, ''),
       artist: 'Resolving...',
       permalinkUrl: rawUrl,
       artworkUrl: '',
@@ -430,7 +570,7 @@ async function enqueueByUrl(rawUrl, formatOverride = null, extra = {}) {
       tabId: extra.tabId,
     });
 
-    if (resolved.kind === 'track' || resolved.kind === 'tiktok_video') {
+    if (resolved.kind === 'track' || resolved.kind === 'tiktok_video' || resolved.kind === 'facebook_video') {
       placeholder.track = resolved.track;
       placeholder.platform = resolved.track.platform || platform;
       placeholder.url = resolved.track.permalinkUrl || rawUrl;
@@ -491,15 +631,27 @@ async function runDownloadJob(job) {
     job.error = '';
     broadcastQueueState();
 
-    // Ensure full track/video metadata if we only had a URL
-    if (!job.track?.id && job.url) {
-      const resolved = await resolveAnyUrl(job.url, {
-        fallbackVideoUrl: job.fallbackVideoUrl || '',
-      });
-      if (resolved.kind !== 'track' && resolved.kind !== 'tiktok_video') {
-        throw new Error('Expected a single track or video URL.');
+    // Ensure full track/video metadata if we only had a URL, or if a cached Facebook item lacks H.264 streams
+    const fbNeedsH264Refresh =
+      platform === 'facebook' &&
+      job.url &&
+      !(job.track?.hdUrls?.length > 0) &&
+      !(job.track?.sdUrls?.length > 0) &&
+      !(job.track?.dashVideoStreams?.some((s) => s.isAvcMp4 === true));
+
+    if ((!job.track?.id && job.url) || fbNeedsH264Refresh) {
+      try {
+        const resolved = await resolveAnyUrl(job.url, {
+          fallbackVideoUrl: job.fallbackVideoUrl || '',
+          forceFetch: fbNeedsH264Refresh,
+        });
+        if (resolved.kind !== 'track' && resolved.kind !== 'tiktok_video' && resolved.kind !== 'facebook_video') {
+          throw new Error('Expected a single track or video URL.');
+        }
+        job.track = resolved.track;
+      } catch (refreshErr) {
+        if (!job.track?.id) throw refreshErr;
       }
-      job.track = resolved.track;
     }
 
     if (job.status === 'cancelled') return;
@@ -509,6 +661,9 @@ async function runDownloadJob(job) {
     if (platform === 'tiktok') {
       requestedFormat = job.formatOverride || settings.tiktokFormatPreference || 'mp4';
       stream = buildTikTokStreamPlan(job.track, requestedFormat);
+    } else if (platform === 'facebook') {
+      requestedFormat = job.formatOverride || settings.facebookFormatPreference || 'mp4_hd';
+      stream = buildFacebookStreamPlan(job.track, requestedFormat);
     } else {
       requestedFormat = job.formatOverride || settings.formatPreference || 'mp3';
       const liveMediaUrls = job.track?.id
@@ -641,7 +796,7 @@ async function downloadArtwork(track) {
   const settings = await getSettings();
 
   let finalUrl = track.artworkUrl;
-  if (track.platform !== 'tiktok') {
+  if (track.platform !== 'tiktok' && track.platform !== 'facebook') {
     const originalUrl = getHighResArtwork(track.artworkUrl, 'original');
     const fallbackUrl = getHighResArtwork(track.artworkUrl, 't500x500');
     finalUrl = originalUrl;
@@ -657,7 +812,12 @@ async function downloadArtwork(track) {
   const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
   const baseName = sanitizeFilename(`${track.title || 'Cover'} (Cover)`, 150);
   const folder = sanitizeFilename(settings.downloadFolder || '', 50);
-  const sub = track.platform === 'tiktok' ? 'TikTok/Covers' : 'SoundCloud/Covers';
+  const sub =
+    track.platform === 'tiktok'
+      ? 'TikTok/Covers'
+      : track.platform === 'facebook'
+      ? 'Facebook/Covers'
+      : 'SoundCloud/Covers';
   const filename = folder ? `${folder}/${sub}/${baseName}.${ext}` : `${sub}/${baseName}.${ext}`;
 
   return new Promise((resolve, reject) => {
@@ -699,6 +859,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'CACHE_TIKTOK_ITEMS') {
     cacheTikTokItems(message.items || []);
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message.type === 'CACHE_FACEBOOK_ITEMS') {
+    cacheFacebookItems(message.items || []);
     sendResponse({ ok: true });
     return false;
   }

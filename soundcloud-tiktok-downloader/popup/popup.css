@@ -476,6 +476,37 @@ body {
   color: #67e8f9;
 }
 
+.btn--facebook-mp4 {
+  background: linear-gradient(135deg, #1877f2 0%, #0d65d9 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(24, 119, 242, 0.34);
+}
+
+.btn--facebook-mp4:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.facebook-card__art {
+  width: 88px;
+  height: 76px;
+  border-radius: 9px;
+}
+
+.facebook-card__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.facebook-card__secondary {
+  display: flex;
+  gap: 8px;
+}
+
+.badge--facebook {
+  background: rgba(24, 119, 242, 0.2);
+  color: #60a5fa;
+}
+
 .btn--ghost {
   background: var(--surface-2);
   border-color: var(--border-strong);

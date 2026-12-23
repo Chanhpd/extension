@@ -29,5 +29,29 @@
         "other"
       ]
     }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://www.facebook.com/"
+        }
+      ]
+    },
+    "condition": {
+      "requestDomains": [
+        "fbcdn.net"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
   }
 ]

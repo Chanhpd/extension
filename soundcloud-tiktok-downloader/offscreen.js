@@ -1,10 +1,11 @@
-// Offscreen document engine for SoundCloud & TikTok Downloader Pro.
-// Performs binary stream/HLS downloads, MPEG-TS & MP4 audio extraction, ID3v2 tagging, and Blob URL lifecycle management.
+// Offscreen document engine for Media Downloader Pro (SoundCloud, TikTok & Facebook).
+// Performs binary stream/HLS downloads, DASH MP4 video+audio muxing, MPEG-TS & MP4 audio extraction, ID3v2 tagging, and Blob URL lifecycle management.
 
 import { downloadHlsStream, downloadProgressiveStream } from './lib/hls-downloader.js';
 import { stripExistingId3v2, writeId3v2Tag } from './lib/id3-writer.js';
 import { convertAudioToMp3 } from './lib/mp3-encoder.js';
 import { extractAudioFromMp4 } from './lib/mp4-audio-extractor.js';
+import { getMp4VideoCodec, isQuickTimeCompatibleCodec, muxMp4VideoAudio } from './lib/mp4-muxer.js';
 import { concatUint8Arrays } from './lib/utils.js';
 import { isMp4Container } from './lib/ts-demuxer.js';
 
@@ -152,9 +153,15 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
   const controller = new AbortController();
   activeControllers.set(jobId, controller);
 
+  const isVideoMode =
+    stream.mode === 'tiktok_mp4' ||
+    stream.mode === 'facebook_mp4' ||
+    stream.mode === 'facebook_dash_mp4';
+
   const wantMp3 =
     stream.mode === 'tiktok_mp3' ||
-    (stream.mode !== 'tiktok_mp4' &&
+    stream.mode === 'facebook_mp3' ||
+    (!isVideoMode &&
       (requestedFormat === 'mp3' || (!requestedFormat && settings?.formatPreference === 'mp3')));
 
   let lastProgressSent = 0;
@@ -185,7 +192,7 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
     let ext;
     let mimeType;
 
-    if (stream.mode === 'tiktok_mp4') {
+    if (stream.mode === 'tiktok_mp4' || stream.mode === 'facebook_mp4') {
       const res = await fetchFirstWorkingUrl(stream.videoUrls, {
         signal: controller.signal,
         onProgress: emitProgress,
@@ -195,8 +202,82 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
       ext = 'mp4';
       mimeType = 'video/mp4';
       emitProgress(100, finalBytes.byteLength, finalBytes.byteLength);
-    } else if (stream.mode === 'tiktok_mp3') {
-      // 1. Prefer TikTok's native music/audio URL (often direct MP3)
+    } else if (stream.mode === 'facebook_dash_mp4') {
+      let muxedBytes = null;
+      let dashErr = null;
+      try {
+        // Download first DASH video stream whose actual MP4 stsd codec is QuickTime-compatible (avc1/hvc1),
+        // skipping vp09/av01 streams when another H.264 candidate or progressive H.264 fallback exists.
+        let videoRes = null;
+        let nonCompatFallback = null;
+        for (const vUrl of stream.dashVideoUrls || []) {
+          if (controller.signal.aborted) {
+            throw new DOMException('Download cancelled', 'AbortError');
+          }
+          try {
+            const candidate = await fetchCandidateMedia(vUrl, {
+              signal: controller.signal,
+              onProgress: (pct, loaded, total) => {
+                emitProgress(Math.round((pct || 0) * 0.72), loaded, total, 'downloading');
+              },
+              minBytes: 4096,
+            });
+            const codec = getMp4VideoCodec(candidate.bytes);
+            if (!codec || isQuickTimeCompatibleCodec(codec)) {
+              videoRes = candidate;
+              break;
+            }
+            if (!nonCompatFallback) nonCompatFallback = candidate;
+          } catch (err) {
+            if (err?.name === 'AbortError') throw err;
+            dashErr = err;
+          }
+        }
+
+        if (!videoRes && nonCompatFallback && !stream.requireQuickTimeCodec) {
+          videoRes = nonCompatFallback;
+        }
+        if (!videoRes) {
+          throw dashErr || new Error('No QuickTime-compatible H.264 DASH stream found.');
+        }
+
+        const audioRes = await fetchFirstWorkingUrl(stream.dashAudioUrls, {
+          signal: controller.signal,
+          onProgress: (pct, loaded, total) => {
+            emitProgress(
+              72 + Math.round((pct || 0) * 0.2),
+              videoRes.bytes.byteLength + (loaded || 0),
+              total,
+              'downloading'
+            );
+          },
+          minBytes: 1024,
+        });
+        emitProgress(94, videoRes.bytes.byteLength + audioRes.bytes.byteLength, 0, 'muxing');
+        muxedBytes = muxMp4VideoAudio(videoRes.bytes, audioRes.bytes);
+      } catch (err) {
+        if (err?.name === 'AbortError') throw err;
+        dashErr = err;
+      }
+
+      if (muxedBytes) {
+        finalBytes = muxedBytes;
+      } else if (Array.isArray(stream.fallbackVideoUrls) && stream.fallbackVideoUrls.length > 0) {
+        const res = await fetchFirstWorkingUrl(stream.fallbackVideoUrls, {
+          signal: controller.signal,
+          onProgress: emitProgress,
+          minBytes: 4096,
+        });
+        finalBytes = res.bytes;
+      } else {
+        throw dashErr || new Error('Facebook DASH video download failed.');
+      }
+
+      ext = 'mp4';
+      mimeType = 'video/mp4';
+      emitProgress(100, finalBytes.byteLength, finalBytes.byteLength);
+    } else if (stream.mode === 'tiktok_mp3' || stream.mode === 'facebook_mp3') {
+      // 1. Prefer standalone audio stream (TikTok music URL or Facebook DASH audio M4A)
       let audioResult = null;
       if (Array.isArray(stream.audioUrls) && stream.audioUrls.length > 0) {
         try {
@@ -217,7 +298,7 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
         }
       }
 
-      // 2. Fallback: download MP4 and decode/extract audio
+      // 2. Fallback: download MP4 and extract/decode audio
       if (!audioResult && Array.isArray(stream.videoUrls) && stream.videoUrls.length > 0) {
         const mp4Res = await fetchFirstWorkingUrl(stream.videoUrls, {
           signal: controller.signal,
@@ -233,7 +314,8 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
       }
 
       if (!audioResult) {
-        throw new Error('TikTok audio stream expired or blocked. Refresh TikTok and try again.');
+        const label = stream.mode === 'facebook_mp3' ? 'Facebook' : 'TikTok';
+        throw new Error(`${label} audio stream expired or blocked. Refresh the tab and try again.`);
       }
 
       finalBytes = audioResult.bytes;
@@ -284,18 +366,22 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
         const coverBytes = wantCover
           ? await fetchCoverArt(track.artworkUrl, controller.signal)
           : null;
+        const defaultPlatformName =
+          track.platform === 'tiktok'
+            ? 'TikTok'
+            : track.platform === 'facebook'
+            ? 'Facebook'
+            : '';
         finalBytes = writeId3v2Tag(finalBytes, {
           title: wantMeta ? track.musicTitle || track.title : '',
           artist: wantMeta ? track.artist : '',
-          album: wantMeta
-            ? track.album || track.playlistTitle || (track.platform === 'tiktok' ? 'TikTok' : '')
-            : '',
-          genre: wantMeta ? track.genre || (track.platform === 'tiktok' ? 'TikTok' : '') : '',
+          album: wantMeta ? track.album || track.playlistTitle || defaultPlatformName : '',
+          genre: wantMeta ? track.genre || defaultPlatformName : '',
           year: wantMeta ? track.year || '' : '',
           comment: wantMeta
             ? track.permalinkUrl
               ? `Downloaded from ${track.permalinkUrl}`
-              : 'SoundCloud & TikTok Downloader Pro'
+              : 'Media Downloader Pro'
             : '',
           coverBytes,
         });

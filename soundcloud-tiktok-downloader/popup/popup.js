@@ -69,6 +69,20 @@ const els = {
   downloadTikTokMp3Btn: document.getElementById('downloadTikTokMp3Btn'),
   downloadTikTokCoverBtn: document.getElementById('downloadTikTokCoverBtn'),
 
+  // Facebook video card
+  facebookCard: document.getElementById('facebookCard'),
+  facebookArt: document.getElementById('facebookArt'),
+  facebookBadges: document.getElementById('facebookBadges'),
+  facebookTitle: document.getElementById('facebookTitle'),
+  facebookArtist: document.getElementById('facebookArtist'),
+  facebookDuration: document.getElementById('facebookDuration'),
+  facebookQualityHint: document.getElementById('facebookQualityHint'),
+  downloadFacebookHdBtn: document.getElementById('downloadFacebookHdBtn'),
+  downloadFacebookHdLabel: document.getElementById('downloadFacebookHdLabel'),
+  downloadFacebookMp3Btn: document.getElementById('downloadFacebookMp3Btn'),
+  downloadFacebookSdBtn: document.getElementById('downloadFacebookSdBtn'),
+  downloadFacebookCoverBtn: document.getElementById('downloadFacebookCoverBtn'),
+
   // SoundCloud playlist
   playlistCard: document.getElementById('playlistCard'),
   playlistArt: document.getElementById('playlistArt'),
@@ -89,6 +103,7 @@ const els = {
   refreshClientIdBtn: document.getElementById('refreshClientIdBtn'),
   settingFormat: document.getElementById('settingFormat'),
   settingTikTokFormat: document.getElementById('settingTikTokFormat'),
+  settingFacebookFormat: document.getElementById('settingFacebookFormat'),
   settingFilename: document.getElementById('settingFilename'),
   settingFolder: document.getElementById('settingFolder'),
   settingConcurrent: document.getElementById('settingConcurrent'),
@@ -162,6 +177,7 @@ function showDownloadView(view) {
   els.emptyCard.classList.toggle('hidden', view !== 'empty');
   els.trackCard.classList.toggle('hidden', view !== 'track');
   els.tiktokCard.classList.toggle('hidden', view !== 'tiktok');
+  els.facebookCard.classList.toggle('hidden', view !== 'facebook');
   els.playlistCard.classList.toggle('hidden', view !== 'playlist');
   // Show SoundCloud format & MP3 cover controls ONLY when viewing SoundCloud content
   if (els.scControls) {
@@ -196,6 +212,7 @@ function rerenderActivePreview() {
   if (!currentResolved) return;
   if (currentResolved.kind === 'track') renderSingleTrack(currentResolved.track);
   else if (currentResolved.kind === 'tiktok_video') renderTikTokVideo(currentResolved.track);
+  else if (currentResolved.kind === 'facebook_video') renderFacebookVideo(currentResolved.track);
   else if (currentResolved.kind === 'playlist') renderPlaylist(currentResolved);
 }
 
@@ -207,6 +224,9 @@ function applySettingsToUi(settings) {
   setFormatSegment(normalizedFmt);
   els.settingFormat.value = normalizedFmt;
   els.settingTikTokFormat.value = currentSettings.tiktokFormatPreference || 'mp4';
+  if (els.settingFacebookFormat) {
+    els.settingFacebookFormat.value = currentSettings.facebookFormatPreference || 'mp4_hd';
+  }
   els.settingFilename.value = currentSettings.filenameTemplate;
   els.settingFolder.value = currentSettings.downloadFolder;
   els.settingConcurrent.value = String(currentSettings.concurrentDownloads || 2);
@@ -310,6 +330,67 @@ function renderTikTokVideo(item) {
   showDownloadView('tiktok');
 }
 
+function renderFacebookVideo(item) {
+  els.facebookArt.src = resolvePreviewArt(item.artworkUrl);
+  els.facebookArt.onerror = () => {
+    els.facebookArt.src = PLACEHOLDER_ART;
+  };
+  els.facebookTitle.textContent = item.title || `Facebook Video ${item.id || ''}`;
+  els.facebookArtist.textContent = item.artist || 'Facebook';
+  els.facebookDuration.textContent = item.duration ? formatDuration(item.duration) : 'Video';
+
+  const hasProgHd = (item.hdUrls?.length || 0) > 0;
+  const hasProgSd = (item.sdUrls?.length || 0) > 0;
+  const hasDash = (item.dashVideoStreams?.length || 0) > 0;
+  const hasDashAudio = (item.dashAudioStreams?.length || 0) > 0;
+  const bestDash = item.dashVideoStreams?.[0] || null;
+  const maxHeight = Math.max(item.height || 0, bestDash?.height || 0);
+
+  const qualityText =
+    maxHeight >= 1080
+      ? `• ${maxHeight}p Full HD`
+      : hasProgHd || maxHeight >= 720
+      ? '• HD Ready'
+      : hasProgSd
+      ? '• SD MP4'
+      : '';
+  els.facebookQualityHint.textContent = qualityText;
+
+  const badges = [{ label: 'Facebook', cls: 'badge--facebook' }];
+  if (maxHeight >= 1080 && hasDashAudio) {
+    badges.push({ label: `MP4 ${maxHeight}p HD`, cls: 'badge--green' });
+  } else if (hasProgHd || (hasDash && hasDashAudio)) {
+    badges.push({ label: 'MP4 HD', cls: 'badge--green' });
+  } else if (hasProgSd) {
+    badges.push({ label: 'MP4 SD', cls: 'badge--green' });
+  }
+  if (hasDashAudio || hasProgSd || hasProgHd) {
+    badges.push({ label: 'MP3 Audio', cls: 'badge--cyan' });
+  }
+
+  els.facebookBadges.innerHTML = '';
+  for (const b of badges) {
+    const span = document.createElement('span');
+    span.className = `badge ${b.cls}`;
+    span.textContent = b.label;
+    els.facebookBadges.appendChild(span);
+  }
+
+  const hasAnyVideo = hasProgHd || hasProgSd || hasDash;
+  const hasAnyAudio = hasDashAudio || hasProgSd || hasProgHd;
+  els.downloadFacebookHdLabel.textContent =
+    maxHeight >= 1080 && hasDashAudio
+      ? `Save ${maxHeight}p`
+      : hasProgHd || (hasDash && hasDashAudio)
+      ? 'Save MP4 HD'
+      : 'Save MP4';
+  els.downloadFacebookHdBtn.disabled = !hasAnyVideo;
+  els.downloadFacebookMp3Btn.disabled = !hasAnyAudio;
+  els.downloadFacebookSdBtn.classList.toggle('hidden', !(hasProgSd && (hasProgHd || maxHeight >= 720)));
+  els.downloadFacebookCoverBtn.disabled = !item.artworkUrl;
+  showDownloadView('facebook');
+}
+
 function updateSelectedPlaylistCount() {
   const checkboxes = els.playlistTrackList.querySelectorAll('input[type="checkbox"]');
   const checked = Array.from(checkboxes).filter((cb) => cb.checked).length;
@@ -389,6 +470,8 @@ async function resolveAndRenderUrl(url, label = 'Inspecting link...', extra = {}
   currentResolved = res.resolved;
   if (res.resolved.kind === 'tiktok_video') {
     renderTikTokVideo(res.resolved.track);
+  } else if (res.resolved.kind === 'facebook_video') {
+    renderFacebookVideo(res.resolved.track);
   } else if (res.resolved.kind === 'track') {
     renderSingleTrack(res.resolved.track);
   } else if (res.resolved.kind === 'playlist') {
@@ -482,6 +565,8 @@ function renderQueueAndHistory() {
       job.status === 'downloading'
         ? job.stage === 'converting'
           ? `Converting to MP3 ${job.progress || 0}%`
+          : job.stage === 'muxing'
+          ? `Muxing HD MP4 ${job.progress || 0}%`
           : `Downloading ${job.progress || 0}%`
         : job.status === 'resolving'
         ? 'Resolving...'
@@ -493,7 +578,8 @@ function renderQueueAndHistory() {
         ? 'Cancelled'
         : 'Failed';
 
-    const platTag = job.platform === 'tiktok' ? 'TikTok' : 'SC';
+    const platTag =
+      job.platform === 'tiktok' ? 'TikTok' : job.platform === 'facebook' ? 'FB' : 'SC';
     const metaParts = [platTag, job.track?.artist || '', statusLabel];
     if (job.formatLabel) metaParts.push(job.formatLabel);
     if (job.snipped) metaParts.push('30s Preview');
@@ -611,6 +697,56 @@ async function detectActiveTab() {
     return;
   }
 
+  // Facebook tab detection (works on Feed, Watch, Reels, Groups & single video pages!)
+  if (platform === 'facebook') {
+    try {
+      const ctx = await chrome.tabs.sendMessage(tab.id, { type: 'GET_PAGE_CONTEXT' });
+      const cachedHasH264 = Boolean(
+        ctx?.cachedItem &&
+          ((ctx.cachedItem.hdUrls?.length || 0) > 0 ||
+            (ctx.cachedItem.sdUrls?.length || 0) > 0 ||
+            ctx.cachedItem.dashVideoStreams?.some((s) => s.isAvcMp4 === true))
+      );
+      if (cachedHasH264) {
+        currentResolved = { kind: 'facebook_video', track: ctx.cachedItem };
+        els.urlInput.value = ctx.cachedItem.permalinkUrl || tab.url;
+        els.clearUrlBtn.classList.remove('hidden');
+        renderFacebookVideo(ctx.cachedItem);
+        return;
+      }
+      if (ctx?.activeVideoUrl || ctx?.fallbackVideoUrl) {
+        const target = ctx.activeVideoUrl || tab.url;
+        els.urlInput.value = target;
+        els.clearUrlBtn.classList.remove('hidden');
+        await resolveAndRenderUrl(target, 'Loading Facebook video...', {
+          fallbackVideoUrl: ctx.fallbackVideoUrl || '',
+          domMeta: ctx.domMeta || null,
+          tabId: tab.id,
+        });
+        return;
+      }
+    } catch {
+      // Fall back to resolving tab.url directly
+    }
+
+    if (
+      /\/(?:reels?|videos|share\/[rv])\//i.test(tab.url) ||
+      /[?&]v=\d{6,22}/.test(tab.url) ||
+      /fb\.watch\//i.test(tab.url)
+    ) {
+      els.urlInput.value = tab.url;
+      els.clearUrlBtn.classList.remove('hidden');
+      await resolveAndRenderUrl(tab.url, 'Loading Facebook video...', { tabId: tab.id });
+      return;
+    }
+
+    showDownloadView('empty');
+    els.emptyTitle.textContent = 'Play or open a Facebook video';
+    els.emptyDesc.textContent =
+      'Scroll to any Facebook video/Reel, click the MP4 / MP3 buttons on the video, or paste a Facebook link above.';
+    return;
+  }
+
   // SoundCloud tab detection
   const genericRoots = new Set([
     'discover',
@@ -706,14 +842,17 @@ els.urlForm.addEventListener('submit', async (e) => {
   const raw = els.urlInput.value.trim();
   if (!raw) return;
   if (!isSupportedUrl(raw)) {
-    showBanner('Enter a valid SoundCloud or TikTok URL.', 'error');
+    showBanner('Enter a valid SoundCloud, TikTok, or Facebook URL.', 'error');
     return;
   }
   const plat = detectPlatform(raw);
-  await resolveAndRenderUrl(
-    raw,
-    plat === 'tiktok' ? 'Inspecting TikTok video...' : 'Inspecting SoundCloud link...'
-  );
+  const label =
+    plat === 'tiktok'
+      ? 'Inspecting TikTok video...'
+      : plat === 'facebook'
+      ? 'Inspecting Facebook video...'
+      : 'Inspecting SoundCloud link...';
+  await resolveAndRenderUrl(raw, label);
 });
 
 els.formatSegmented.querySelectorAll('.seg-btn').forEach((btn) => {
@@ -781,6 +920,39 @@ els.downloadTikTokCoverBtn.addEventListener('click', async () => {
     showBanner(res.error || 'Could not download TikTok cover.', 'error');
   } else {
     showBanner('TikTok cover thumbnail saved!', 'success');
+  }
+});
+
+// Facebook Video actions (MP4 HD / MP4 SD / MP3 / Thumbnail)
+async function enqueueFacebookFormat(fmt) {
+  if (!currentResolved || currentResolved.kind !== 'facebook_video') return;
+  const res = await sendMessage({
+    type: 'ENQUEUE_DOWNLOAD',
+    track: currentResolved.track,
+    formatOverride: fmt,
+  });
+  if (!res.ok) {
+    showBanner(res.error || `Failed to start Facebook ${fmt.toUpperCase()} download.`, 'error');
+    return;
+  }
+  const label = fmt === 'mp3' ? 'MP3' : fmt === 'mp4_sd' ? 'SD MP4' : 'HD MP4';
+  showBanner(`Downloading Facebook ${label}...`, 'success', 2500);
+  switchTab('queue');
+}
+
+els.downloadFacebookHdBtn.addEventListener('click', () => enqueueFacebookFormat('mp4_hd'));
+els.downloadFacebookSdBtn.addEventListener('click', () => enqueueFacebookFormat('mp4_sd'));
+els.downloadFacebookMp3Btn.addEventListener('click', () => enqueueFacebookFormat('mp3'));
+els.downloadFacebookCoverBtn.addEventListener('click', async () => {
+  if (!currentResolved || currentResolved.kind !== 'facebook_video') return;
+  const res = await sendMessage({
+    type: 'DOWNLOAD_ARTWORK',
+    track: currentResolved.track,
+  });
+  if (!res.ok) {
+    showBanner(res.error || 'Could not download Facebook thumbnail.', 'error');
+  } else {
+    showBanner('Facebook thumbnail saved!', 'success');
   }
 });
 
@@ -852,6 +1024,9 @@ els.settingFormat.addEventListener('change', () => {
 });
 els.settingTikTokFormat.addEventListener('change', () => {
   saveSettingsPatch({ tiktokFormatPreference: els.settingTikTokFormat.value });
+});
+els.settingFacebookFormat?.addEventListener('change', () => {
+  saveSettingsPatch({ facebookFormatPreference: els.settingFacebookFormat.value });
 });
 els.settingFilename.addEventListener('change', () => {
   saveSettingsPatch({ filenameTemplate: els.settingFilename.value });

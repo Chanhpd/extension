@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SoundCloud &amp; TikTok Downloader Pro</title>
+  <title>Media Downloader Pro (SoundCloud, TikTok &amp; Facebook)</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -14,7 +14,7 @@
         <img src="../icons/icon32.png" alt="Logo" class="brand__logo" />
         <div class="brand__text">
           <h1 class="brand__title">Media Saver</h1>
-          <span class="brand__subtitle">SoundCloud &bull; TikTok</span>
+          <span class="brand__subtitle">SoundCloud &bull; TikTok &bull; Facebook</span>
         </div>
       </div>
       <div class="header__right">
@@ -84,7 +84,7 @@
             type="text"
             id="urlInput"
             class="url-input"
-            placeholder="Paste SoundCloud or TikTok URL..."
+            placeholder="Paste SoundCloud, TikTok, or Facebook URL..."
             autocomplete="off"
             spellcheck="false"
           />
@@ -131,9 +131,9 @@
             <circle cx="18" cy="16" r="3" />
           </svg>
         </div>
-        <p class="empty-card__title" id="emptyTitle">Open SoundCloud or TikTok</p>
+        <p class="empty-card__title" id="emptyTitle">Open SoundCloud, TikTok, or Facebook</p>
         <p class="empty-card__desc" id="emptyDesc">
-          Play any track on <code>soundcloud.com</code>, scroll on <code>tiktok.com</code>, or paste a link above.
+          Play any track on <code>soundcloud.com</code>, watch videos on <code>tiktok.com</code> or <code>facebook.com</code>, or paste a link above.
         </p>
       </div>
 
@@ -205,6 +205,48 @@
         </div>
       </section>
 
+      <!-- Facebook Video Preview Card -->
+      <section class="card track-card facebook-card hidden" id="facebookCard">
+        <div class="track-card__top">
+          <img id="facebookArt" class="track-card__art facebook-card__art" alt="Facebook thumbnail" />
+          <div class="track-card__meta">
+            <div class="track-card__badges" id="facebookBadges"></div>
+            <h2 class="track-card__title" id="facebookTitle">Facebook Video</h2>
+            <p class="track-card__artist" id="facebookArtist">Facebook</p>
+            <div class="track-card__sub">
+              <span id="facebookDuration">Video</span>
+              <span id="facebookQualityHint" class="truncate"></span>
+            </div>
+          </div>
+        </div>
+        <div class="facebook-card__actions">
+          <button type="button" class="btn btn--facebook-mp4 btn--full" id="downloadFacebookHdBtn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 3v12" />
+              <path d="m7 11 5 5 5-5" />
+              <path d="M5 20h14" />
+            </svg>
+            <span id="downloadFacebookHdLabel">Save MP4 HD</span>
+          </button>
+          <button type="button" class="btn btn--tiktok-mp3 btn--full" id="downloadFacebookMp3Btn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+            <span>Save MP3</span>
+          </button>
+        </div>
+        <div class="facebook-card__secondary">
+          <button type="button" class="btn btn--ghost btn--sm btn--full" id="downloadFacebookSdBtn">
+            Save SD MP4
+          </button>
+          <button type="button" class="btn btn--ghost btn--sm btn--full" id="downloadFacebookCoverBtn">
+            Save Thumbnail
+          </button>
+        </div>
+      </section>
+
       <!-- SoundCloud Playlist Preview Card -->
       <section class="card playlist-card hidden" id="playlistCard">
         <div class="playlist-header">
@@ -238,7 +280,7 @@
       </div>
       <div class="queue-list" id="queueList"></div>
       <div class="empty-mini hidden" id="queueEmpty">
-        No saved files yet. Pick a SoundCloud track or TikTok video from <strong>Home</strong>.
+        No saved files yet. Pick a SoundCloud track, TikTok video, or Facebook video from <strong>Home</strong>.
       </div>
     </main>
 
@@ -259,6 +301,15 @@
           <span class="field__label">TikTok Default Format</span>
           <select id="settingTikTokFormat" class="select">
             <option value="mp4">MP4 Video (No-Watermark HD)</option>
+            <option value="mp3">MP3 Audio Only</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Facebook Default Format</span>
+          <select id="settingFacebookFormat" class="select">
+            <option value="mp4_hd">MP4 Video (Best HD Quality)</option>
+            <option value="mp4_sd">MP4 Video (SD / Smaller File)</option>
             <option value="mp3">MP3 Audio Only</option>
           </select>
         </label>
@@ -317,7 +368,7 @@
         <label class="toggle-row">
           <div>
             <div class="setting-title">In-Page Buttons</div>
-            <div class="setting-desc">Show quick save buttons on SoundCloud &amp; TikTok</div>
+            <div class="setting-desc">Show quick save buttons on SoundCloud, TikTok &amp; Facebook</div>
           </div>
           <input type="checkbox" id="settingShowButtons" class="switch" />
         </label>

@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "SoundCloud & TikTok Downloader Pro",
-  "short_name": "SC & TT DL",
-  "version": "1.1.0",
-  "description": "Download SoundCloud audio/playlists (MP3, M4A/AAC, Original) and TikTok videos (No-Watermark MP4 & MP3 audio) with embedded metadata.",
+  "name": "Media Downloader Pro (SoundCloud, TikTok & Facebook)",
+  "short_name": "Media DL Pro",
+  "version": "1.2.0",
+  "description": "Download SoundCloud audio/playlists (MP3, M4A, Original), TikTok videos (No-Watermark MP4 & MP3), and Facebook videos/Reels (HD MP4 & MP3).",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -12,7 +12,7 @@
   },
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "SoundCloud & TikTok Downloader Pro",
+    "default_title": "Media Downloader Pro (SC / TT / FB)",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -45,7 +45,11 @@
     "*://*.muscdn.com/*",
     "*://*.byteoversea.com/*",
     "*://*.ibytedtos.com/*",
-    "*://*.tikwm.com/*"
+    "*://*.tikwm.com/*",
+    "*://*.facebook.com/*",
+    "*://facebook.com/*",
+    "*://fb.watch/*",
+    "*://*.fbcdn.net/*"
   ],
   "declarative_net_request": {
     "rule_resources": [
@@ -95,6 +99,34 @@
         "content/tiktok-content.css"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://www.facebook.com/*",
+        "*://facebook.com/*",
+        "*://m.facebook.com/*",
+        "*://web.facebook.com/*"
+      ],
+      "js": [
+        "content/facebook-bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://www.facebook.com/*",
+        "*://facebook.com/*",
+        "*://m.facebook.com/*",
+        "*://web.facebook.com/*"
+      ],
+      "js": [
+        "content/facebook-content.js"
+      ],
+      "css": [
+        "content/facebook-content.css"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
@@ -107,7 +139,11 @@
         "*://m.soundcloud.com/*",
         "*://www.tiktok.com/*",
         "*://tiktok.com/*",
-        "*://m.tiktok.com/*"
+        "*://m.tiktok.com/*",
+        "*://www.facebook.com/*",
+        "*://facebook.com/*",
+        "*://m.facebook.com/*",
+        "*://web.facebook.com/*"
       ]
     }
   ]
