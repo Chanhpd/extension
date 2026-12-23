@@ -20,6 +20,10 @@ let historyState = [];
 const els = {
   authStatusDot: document.getElementById('authStatusDot'),
   authStatusText: document.getElementById('authStatusText'),
+  headerSfwBtn: document.getElementById('headerSfwBtn'),
+  sfwIconEye: document.getElementById('sfwIconEye'),
+  sfwIconEyeOff: document.getElementById('sfwIconEyeOff'),
+  sfwBtnLabel: document.getElementById('sfwBtnLabel'),
   apiStatusDetail: document.getElementById('apiStatusDetail'),
   activeCountBadge: document.getElementById('activeCountBadge'),
   statusBanner: document.getElementById('statusBanner'),
@@ -28,10 +32,12 @@ const els = {
   urlInput: document.getElementById('urlInput'),
   clearUrlBtn: document.getElementById('clearUrlBtn'),
   resolveBtn: document.getElementById('resolveBtn'),
+  scControls: document.getElementById('scControls'),
   scFormatBar: document.getElementById('scFormatBar'),
   formatSegmented: document.getElementById('formatSegmented'),
+  mp3CoverRow: document.getElementById('mp3CoverRow'),
   quickEmbedCover: document.getElementById('quickEmbedCover'),
-  quickHideCovers: document.getElementById('quickHideCovers'),
+  formatQualityHint: document.getElementById('formatQualityHint'),
 
   loadingCard: document.getElementById('loadingCard'),
   loadingText: document.getElementById('loadingText'),
@@ -48,6 +54,7 @@ const els = {
   trackDuration: document.getElementById('trackDuration'),
   trackGenre: document.getElementById('trackGenre'),
   downloadTrackBtn: document.getElementById('downloadTrackBtn'),
+  downloadTrackBtnLabel: document.getElementById('downloadTrackBtnLabel'),
   downloadArtworkBtn: document.getElementById('downloadArtworkBtn'),
 
   // TikTok video card
@@ -73,6 +80,7 @@ const els = {
   playlistTrackList: document.getElementById('playlistTrackList'),
 
   // Queue & History
+  queueSummary: document.getElementById('queueSummary'),
   queueList: document.getElementById('queueList'),
   queueEmpty: document.getElementById('queueEmpty'),
   clearHistoryBtn: document.getElementById('clearHistoryBtn'),
@@ -130,6 +138,23 @@ function setFormatSegment(format) {
   els.formatSegmented.querySelectorAll('.seg-btn').forEach((b) => {
     b.classList.toggle('is-active', b.dataset.format === selectedFormatOverride);
   });
+
+  // Dynamically update primary CTA label & cover-embed applicability
+  if (els.downloadTrackBtnLabel) {
+    if (selectedFormatOverride === 'aac') els.downloadTrackBtnLabel.textContent = 'Save as M4A';
+    else if (selectedFormatOverride === 'original') els.downloadTrackBtnLabel.textContent = 'Save Original';
+    else els.downloadTrackBtnLabel.textContent = 'Save as MP3';
+  }
+  if (els.formatQualityHint) {
+    if (selectedFormatOverride === 'aac') els.formatQualityHint.textContent = 'Native AAC 160k';
+    else if (selectedFormatOverride === 'original') els.formatQualityHint.textContent = 'Artist file';
+    else els.formatQualityHint.textContent = '192kbps MP3';
+  }
+  if (els.mp3CoverRow) {
+    const isMp3 = selectedFormatOverride === 'mp3';
+    els.mp3CoverRow.classList.toggle('is-disabled', !isMp3);
+    if (els.quickEmbedCover) els.quickEmbedCover.disabled = !isMp3;
+  }
 }
 
 function showDownloadView(view) {
@@ -138,8 +163,10 @@ function showDownloadView(view) {
   els.trackCard.classList.toggle('hidden', view !== 'track');
   els.tiktokCard.classList.toggle('hidden', view !== 'tiktok');
   els.playlistCard.classList.toggle('hidden', view !== 'playlist');
-  // Hide SoundCloud audio format pills when viewing a TikTok card (TikTok has explicit MP4 & MP3 buttons)
-  els.scFormatBar.classList.toggle('hidden', view === 'tiktok');
+  // Show SoundCloud format & MP3 cover controls ONLY when viewing SoundCloud content
+  if (els.scControls) {
+    els.scControls.classList.toggle('hidden', view !== 'track' && view !== 'playlist');
+  }
 }
 
 function renderAuthStatus(authStatus) {
@@ -189,7 +216,19 @@ function applySettingsToUi(settings) {
   els.settingShowButtons.checked = currentSettings.showPageButtons !== false;
 
   if (els.quickEmbedCover) els.quickEmbedCover.checked = currentSettings.embedCoverArt !== false;
-  if (els.quickHideCovers) els.quickHideCovers.checked = Boolean(currentSettings.hideCoverPreviews);
+
+  // Update global header SFW cover button
+  const hideCovers = Boolean(currentSettings.hideCoverPreviews);
+  if (els.headerSfwBtn) {
+    els.headerSfwBtn.classList.toggle('is-active', hideCovers);
+    els.headerSfwBtn.setAttribute('aria-pressed', String(hideCovers));
+    els.headerSfwBtn.title = hideCovers
+      ? 'Thumbnails hidden (SFW mode ON) — click to show'
+      : 'Hide cover thumbnails (SFW mode)';
+  }
+  if (els.sfwIconEye) els.sfwIconEye.classList.toggle('hidden', hideCovers);
+  if (els.sfwIconEyeOff) els.sfwIconEyeOff.classList.toggle('hidden', !hideCovers);
+  if (els.sfwBtnLabel) els.sfwBtnLabel.textContent = hideCovers ? 'SFW' : 'Covers';
 
   if (prevHide !== currentSettings.hideCoverPreviews) {
     rerenderActivePreview();
@@ -396,6 +435,24 @@ function renderQueueAndHistory() {
 
   els.queueList.innerHTML = '';
   els.queueEmpty.classList.toggle('hidden', combined.length > 0);
+
+  const clearableCount = combined.filter(
+    (j) => j.status === 'completed' || j.status === 'failed' || j.status === 'cancelled'
+  ).length;
+  els.clearHistoryBtn.classList.toggle('hidden', clearableCount === 0);
+
+  if (els.queueSummary) {
+    const savedCount = combined.filter((j) => j.status === 'completed').length;
+    if (activeCount > 0 && savedCount > 0) {
+      els.queueSummary.textContent = `${activeCount} active • ${savedCount} saved`;
+    } else if (activeCount > 0) {
+      els.queueSummary.textContent = `${activeCount} active`;
+    } else if (savedCount > 0) {
+      els.queueSummary.textContent = `${savedCount} saved`;
+    } else {
+      els.queueSummary.textContent = 'Recent Saves';
+    }
+  }
 
   for (const job of combined) {
     const item = document.createElement('div');
@@ -817,8 +874,8 @@ els.settingHideCovers.addEventListener('change', () => {
 els.quickEmbedCover.addEventListener('change', () => {
   saveSettingsPatch({ embedCoverArt: els.quickEmbedCover.checked });
 });
-els.quickHideCovers.addEventListener('change', () => {
-  saveSettingsPatch({ hideCoverPreviews: els.quickHideCovers.checked });
+els.headerSfwBtn.addEventListener('click', () => {
+  saveSettingsPatch({ hideCoverPreviews: !currentSettings.hideCoverPreviews });
 });
 els.settingShowButtons.addEventListener('change', () => {
   saveSettingsPatch({ showPageButtons: els.settingShowButtons.checked });
