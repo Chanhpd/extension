@@ -6,6 +6,7 @@ import { stripExistingId3v2, writeId3v2Tag } from './lib/id3-writer.js';
 import { convertAudioToMp3 } from './lib/mp3-encoder.js';
 import { extractAudioFromMp4 } from './lib/mp4-audio-extractor.js';
 import { getMp4VideoCodec, isQuickTimeCompatibleCodec, muxMp4VideoAudio } from './lib/mp4-muxer.js';
+import { createZipArchive } from './lib/zip-writer.js';
 import { concatUint8Arrays } from './lib/utils.js';
 import { isMp4Container } from './lib/ts-demuxer.js';
 
@@ -112,6 +113,58 @@ async function fetchCandidateMedia(url, { signal, onProgress, minBytes = 2048 })
   return { bytes, contentType };
 }
 
+async function fetchYouTubeMedia(url, { signal, onProgress, minBytes = 2048 }) {
+  // For googlevideo.com URLs with a known `clen`, chunked &range= fetches avoid YouTube throttling
+  let clen = 0;
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.endsWith('googlevideo.com')) {
+      clen = parseInt(parsed.searchParams.get('clen') || '0', 10) || 0;
+    }
+  } catch {
+    clen = 0;
+  }
+
+  if (clen > 0) {
+    const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB chunks match YouTube player behavior
+    const chunks = [];
+    let loaded = 0;
+    let detectedType = '';
+    try {
+      for (let start = 0; start < clen; start += CHUNK_SIZE) {
+        if (signal?.aborted) {
+          throw new DOMException('Download cancelled', 'AbortError');
+        }
+        const end = Math.min(clen - 1, start + CHUNK_SIZE - 1);
+        const u = new URL(url);
+        u.searchParams.set('range', `${start}-${end}`);
+        const res = await fetch(u.toString(), { credentials: 'include', signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html') || ct.includes('application/json')) {
+          throw new Error(`Unexpected response type: ${ct}`);
+        }
+        if (!detectedType) detectedType = ct;
+        const part = new Uint8Array(await res.arrayBuffer());
+        if (part.byteLength === 0) break;
+        chunks.push(part);
+        loaded += part.byteLength;
+        const pct = Math.min(98, Math.round((loaded / clen) * 98));
+        onProgress?.(pct, loaded, clen);
+      }
+      const bytes = concatUint8Arrays(chunks);
+      if (bytes.byteLength >= minBytes) {
+        return { bytes, contentType: detectedType };
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      // Fall back to standard single-stream fetch below
+    }
+  }
+
+  return fetchCandidateMedia(url, { signal, onProgress, minBytes });
+}
+
 async function fetchFirstWorkingUrl(urls, opts) {
   let lastErr = new Error('No candidate media URLs available');
   for (const url of urls || []) {
@@ -119,6 +172,9 @@ async function fetchFirstWorkingUrl(urls, opts) {
       throw new DOMException('Download cancelled', 'AbortError');
     }
     try {
+      if (url.includes('googlevideo.com')) {
+        return await fetchYouTubeMedia(url, opts);
+      }
       return await fetchCandidateMedia(url, opts);
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
@@ -155,13 +211,18 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
 
   const isVideoMode =
     stream.mode === 'tiktok_mp4' ||
+    stream.mode === 'tiktok_slideshow_zip' ||
     stream.mode === 'facebook_mp4' ||
-    stream.mode === 'facebook_dash_mp4';
+    stream.mode === 'facebook_dash_mp4' ||
+    stream.mode === 'youtube_mp4' ||
+    stream.mode === 'youtube_dash_mp4';
 
   const wantMp3 =
     stream.mode === 'tiktok_mp3' ||
     stream.mode === 'facebook_mp3' ||
+    stream.mode === 'youtube_mp3' ||
     (!isVideoMode &&
+      stream.mode !== 'youtube_m4a' &&
       (requestedFormat === 'mp3' || (!requestedFormat && settings?.formatPreference === 'mp3')));
 
   let lastProgressSent = 0;
@@ -192,7 +253,42 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
     let ext;
     let mimeType;
 
-    if (stream.mode === 'tiktok_mp4' || stream.mode === 'facebook_mp4') {
+    if (stream.mode === 'tiktok_slideshow_zip') {
+      const imageUrls = Array.isArray(stream.imageUrls) ? stream.imageUrls : [];
+      if (imageUrls.length === 0) {
+        throw new Error('No slideshow photos available to download.');
+      }
+      const entries = [];
+      let totalLoaded = 0;
+      for (let i = 0; i < imageUrls.length; i++) {
+        if (controller.signal.aborted) {
+          throw new DOMException('Download cancelled', 'AbortError');
+        }
+        const imgUrl = imageUrls[i];
+        const res = await fetchCandidateMedia(imgUrl, {
+          signal: controller.signal,
+          minBytes: 256,
+        });
+        totalLoaded += res.bytes.byteLength;
+        let imgExt = 'jpg';
+        if (res.contentType.includes('webp') || /\.webp(?:\?|$)/i.test(imgUrl)) imgExt = 'webp';
+        else if (res.contentType.includes('png') || /\.png(?:\?|$)/i.test(imgUrl)) imgExt = 'png';
+        else if (res.contentType.includes('heic') || /\.heic(?:\?|$)/i.test(imgUrl)) imgExt = 'heic';
+        const indexStr = String(i + 1).padStart(2, '0');
+        entries.push({ name: `photo_${indexStr}.${imgExt}`, data: res.bytes });
+        const pct = Math.min(96, Math.round(((i + 1) / imageUrls.length) * 94));
+        emitProgress(pct, totalLoaded, 0, 'downloading');
+      }
+      emitProgress(98, totalLoaded, totalLoaded, 'zipping');
+      finalBytes = createZipArchive(entries);
+      ext = 'zip';
+      mimeType = 'application/zip';
+      emitProgress(100, finalBytes.byteLength, finalBytes.byteLength);
+    } else if (
+      stream.mode === 'tiktok_mp4' ||
+      stream.mode === 'facebook_mp4' ||
+      stream.mode === 'youtube_mp4'
+    ) {
       const res = await fetchFirstWorkingUrl(stream.videoUrls, {
         signal: controller.signal,
         onProgress: emitProgress,
@@ -202,7 +298,17 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
       ext = 'mp4';
       mimeType = 'video/mp4';
       emitProgress(100, finalBytes.byteLength, finalBytes.byteLength);
-    } else if (stream.mode === 'facebook_dash_mp4') {
+    } else if (stream.mode === 'youtube_m4a') {
+      const res = await fetchFirstWorkingUrl(stream.audioUrls, {
+        signal: controller.signal,
+        onProgress: emitProgress,
+        minBytes: 1024,
+      });
+      finalBytes = res.bytes;
+      ext = 'm4a';
+      mimeType = 'audio/mp4';
+      emitProgress(100, finalBytes.byteLength, finalBytes.byteLength);
+    } else if (stream.mode === 'facebook_dash_mp4' || stream.mode === 'youtube_dash_mp4') {
       let muxedBytes = null;
       let dashErr = null;
       try {
@@ -215,7 +321,10 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
             throw new DOMException('Download cancelled', 'AbortError');
           }
           try {
-            const candidate = await fetchCandidateMedia(vUrl, {
+            const fetcher = vUrl.includes('googlevideo.com')
+              ? fetchYouTubeMedia
+              : fetchCandidateMedia;
+            const candidate = await fetcher(vUrl, {
               signal: controller.signal,
               onProgress: (pct, loaded, total) => {
                 emitProgress(Math.round((pct || 0) * 0.72), loaded, total, 'downloading');
@@ -270,14 +379,18 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
         });
         finalBytes = res.bytes;
       } else {
-        throw dashErr || new Error('Facebook DASH video download failed.');
+        throw dashErr || new Error('DASH video download failed.');
       }
 
       ext = 'mp4';
       mimeType = 'video/mp4';
       emitProgress(100, finalBytes.byteLength, finalBytes.byteLength);
-    } else if (stream.mode === 'tiktok_mp3' || stream.mode === 'facebook_mp3') {
-      // 1. Prefer standalone audio stream (TikTok music URL or Facebook DASH audio M4A)
+    } else if (
+      stream.mode === 'tiktok_mp3' ||
+      stream.mode === 'facebook_mp3' ||
+      stream.mode === 'youtube_mp3'
+    ) {
+      // 1. Prefer standalone audio stream (TikTok music URL, Facebook DASH M4A, or YouTube M4A/Opus)
       let audioResult = null;
       if (Array.isArray(stream.audioUrls) && stream.audioUrls.length > 0) {
         try {
@@ -289,8 +402,8 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
           const detected = detectAudioExt(res.contentType, res.bytes);
           audioResult = {
             bytes: res.bytes,
-            ext: detected.ext,
-            mimeType: detected.mimeType,
+            ext: res.contentType.includes('webm') ? 'webm' : detected.ext,
+            mimeType: res.contentType.includes('webm') ? 'audio/webm' : detected.mimeType,
           };
         } catch (err) {
           if (err?.name === 'AbortError') throw err;
@@ -314,7 +427,12 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
       }
 
       if (!audioResult) {
-        const label = stream.mode === 'facebook_mp3' ? 'Facebook' : 'TikTok';
+        const label =
+          stream.mode === 'youtube_mp3'
+            ? 'YouTube'
+            : stream.mode === 'facebook_mp3'
+            ? 'Facebook'
+            : 'TikTok';
         throw new Error(`${label} audio stream expired or blocked. Refresh the tab and try again.`);
       }
 
@@ -367,7 +485,9 @@ async function handleExecuteDownload({ jobId, stream, track, settings, requested
           ? await fetchCoverArt(track.artworkUrl, controller.signal)
           : null;
         const defaultPlatformName =
-          track.platform === 'tiktok'
+          track.platform === 'youtube'
+            ? 'YouTube'
+            : track.platform === 'tiktok'
             ? 'TikTok'
             : track.platform === 'facebook'
             ? 'Facebook'

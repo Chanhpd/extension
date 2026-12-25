@@ -8,6 +8,7 @@
 
   let showPageButtons = true;
   let latestQueue = [];
+  let savedHistory = [];
   let scanScheduled = false;
 
   const DOWNLOAD_SVG = `<svg class="scdl-btn__icon" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>`;
@@ -208,16 +209,44 @@
     }
   }
 
+  function isSavedInHistory(url) {
+    if (!url || !savedHistory.length) return null;
+    return (
+      savedHistory.find(
+        (h) =>
+          (h.platform === 'soundcloud' || !h.platform) &&
+          normalizeTrackUrl(h.permalinkUrl) === url
+      ) || null
+    );
+  }
+
   function syncButtonWithQueue(btn) {
     const url = normalizeTrackUrl(btn.dataset.scdlUrl);
-    if (!url || !latestQueue.length) return;
+    if (!url) return;
 
     const job = latestQueue.find(
       (j) =>
         normalizeTrackUrl(j.url) === url ||
         normalizeTrackUrl(j.track?.permalinkUrl) === url
     );
-    if (!job) return;
+    if (!job) {
+      const hist = isSavedInHistory(url);
+      if (hist) {
+        setButtonVisual(btn, {
+          state: 'done',
+          text: 'Saved',
+          progress: 100,
+          tooltip: `Already saved (${hist.formatLabel || 'Audio'}) — click to download again`,
+        });
+      } else if (btn.classList.contains('is-done')) {
+        setButtonVisual(btn, {
+          state: 'idle',
+          text: btn.dataset.scdlBaseLabel || 'Download',
+          progress: 0,
+        });
+      }
+      return;
+    }
 
     if (job.status === 'queued') {
       setButtonVisual(btn, { state: 'busy', text: 'Queued', progress: 0, tooltip: 'Waiting in download queue' });
@@ -473,6 +502,17 @@
       return false;
     }
 
+    if (message.type === 'HISTORY_UPDATED') {
+      savedHistory = Array.isArray(message.history) ? message.history : [];
+      syncAllButtons();
+      return false;
+    }
+
+    if (message.type === 'SHOW_TOAST') {
+      showToast(message.message || '', message.variant || 'info', 3000);
+      return false;
+    }
+
     if (message.type === 'SETTINGS_UPDATED') {
       showPageButtons = message.settings?.showPageButtons !== false;
       scheduleScan();
@@ -500,6 +540,7 @@
     }
     showPageButtons = res.settings?.showPageButtons !== false;
     latestQueue = Array.isArray(res.queue) ? res.queue : [];
+    savedHistory = Array.isArray(res.history) ? res.history : [];
     scheduleScan();
   });
 

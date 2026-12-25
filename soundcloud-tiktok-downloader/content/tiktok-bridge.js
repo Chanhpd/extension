@@ -97,6 +97,7 @@
       cleanUrl(video.cover) ||
       cleanUrl(video.dynamicCover) ||
       cleanUrl(video.origin_cover?.url_list?.[0]) ||
+      cleanUrl(images[0]) ||
       cleanUrl(music.coverLarge) ||
       cleanUrl(music.coverMedium) ||
       cleanUrl(authorObj.avatarMedium) ||

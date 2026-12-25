@@ -12,6 +12,7 @@
   const localCache = new Map(); // videoId -> normalized Facebook video item
   let showPageButtons = true;
   let latestQueue = [];
+  let savedHistory = [];
   let scanScheduled = false;
 
   const DOWNLOAD_SVG = `<svg class="fbdl-btn__icon" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>`;
@@ -340,6 +341,18 @@
     return pill;
   }
 
+  function isSavedInHistory(videoId, fmt) {
+    if (!videoId || !savedHistory.length) return null;
+    return (
+      savedHistory.find((h) => {
+        if (h.platform !== 'facebook') return false;
+        if (String(h.trackId || '') !== videoId) return false;
+        const hKey = (h.formatKey || h.formatLabel || '').toLowerCase();
+        return fmt === 'mp3' ? hKey === 'mp3' : hKey !== 'mp3';
+      }) || null
+    );
+  }
+
   function syncPillsWithQueue() {
     document.querySelectorAll('.fbdl-pill').forEach((pill) => {
       const videoId = pill.dataset.fbdlVideoId;
@@ -352,7 +365,20 @@
           const jobFmt = (j.formatOverride || 'mp4_hd').toLowerCase();
           return fmt === 'mp3' ? jobFmt === 'mp3' : jobFmt !== 'mp3';
         });
-        if (!job) return;
+        if (!job) {
+          const hist = isSavedInHistory(videoId, fmt);
+          if (hist) {
+            setBtnState(btn, 'done', fmt.toUpperCase());
+            btn.title = `Already saved (${hist.formatLabel || fmt.toUpperCase()}) — click to download again`;
+          } else if (btn.classList.contains('is-done')) {
+            setBtnState(btn, 'idle', fmt.toUpperCase());
+            btn.title =
+              fmt === 'mp3'
+                ? 'Download Facebook Audio (MP3)'
+                : 'Download Facebook Video (HD MP4)';
+          }
+          return;
+        }
         if (job.status === 'queued' || job.status === 'resolving') {
           setBtnState(btn, 'busy', '...');
         } else if (job.status === 'downloading') {
@@ -470,6 +496,17 @@
       return false;
     }
 
+    if (message.type === 'HISTORY_UPDATED') {
+      savedHistory = Array.isArray(message.history) ? message.history : [];
+      syncPillsWithQueue();
+      return false;
+    }
+
+    if (message.type === 'SHOW_TOAST') {
+      showToast(message.message || '', message.variant || 'info', 3000);
+      return false;
+    }
+
     if (message.type === 'SETTINGS_UPDATED') {
       showPageButtons = message.settings?.showPageButtons !== false;
       scheduleScan();
@@ -503,6 +540,7 @@
     }
     showPageButtons = res.settings?.showPageButtons !== false;
     latestQueue = Array.isArray(res.queue) ? res.queue : [];
+    savedHistory = Array.isArray(res.history) ? res.history : [];
     scheduleScan();
   });
 

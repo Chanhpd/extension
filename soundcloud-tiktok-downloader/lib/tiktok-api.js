@@ -92,22 +92,23 @@ export function normalizeTikTokItem(raw) {
   const videoUrls = dedupeUrls(videoCandidates);
   const audioUrls = dedupeUrls(audioCandidates);
 
-  const artworkUrl =
-    cleanUrl(video.originCover) ||
-    cleanUrl(video.cover) ||
-    cleanUrl(video.dynamicCover) ||
-    cleanUrl(video.origin_cover?.url_list?.[0]) ||
-    cleanUrl(music.coverLarge) ||
-    cleanUrl(music.coverMedium) ||
-    cleanUrl(authorObj.avatarMedium) ||
-    '';
-
   const rawImages = raw.imagePost?.images || raw.image_post_info?.images || [];
   const images = Array.isArray(rawImages)
     ? rawImages
         .map((img) => img.imageURL?.urlList?.[0] || img.display_image?.url_list?.[0] || '')
         .filter(Boolean)
     : [];
+
+  const artworkUrl =
+    cleanUrl(video.originCover) ||
+    cleanUrl(video.cover) ||
+    cleanUrl(video.dynamicCover) ||
+    cleanUrl(video.origin_cover?.url_list?.[0]) ||
+    cleanUrl(images[0]) ||
+    cleanUrl(music.coverLarge) ||
+    cleanUrl(music.coverMedium) ||
+    cleanUrl(authorObj.avatarMedium) ||
+    '';
 
   const durationSec = Number(video.duration || music.duration || 0);
   const rawDesc = (raw.desc || '').replace(/\s+/g, ' ').trim();
@@ -149,12 +150,16 @@ export function cacheTikTokItems(items) {
     if (!item || !item.id) continue;
     const prev = itemCache.get(item.id);
     if (prev) {
+      const mergedVideos = dedupeUrls([...(item.videoUrls || []), ...(prev.videoUrls || [])]);
+      const mergedImages = dedupeUrls([...(item.images || []), ...(prev.images || [])]);
       itemCache.set(item.id, {
         ...prev,
         ...item,
-        videoUrls: dedupeUrls([...(item.videoUrls || []), ...(prev.videoUrls || [])]),
+        videoUrls: mergedVideos,
         audioUrls: dedupeUrls([...(item.audioUrls || []), ...(prev.audioUrls || [])]),
-        artworkUrl: item.artworkUrl || prev.artworkUrl || '',
+        images: mergedImages,
+        isSlideshow: mergedImages.length > 0 && mergedVideos.length === 0,
+        artworkUrl: item.artworkUrl || prev.artworkUrl || mergedImages[0] || '',
         cachedAt: Date.now(),
       });
     } else {
@@ -296,7 +301,12 @@ async function resolveViaTikWm(url) {
     width: d.hdplay ? 1080 : 720,
     height: d.hdplay ? 1920 : 1280,
     permalinkUrl: `https://www.tiktok.com/@${uniqueId}/${images.length > 0 && videoUrls.length === 0 ? 'photo' : 'video'}/${id}`,
-    artworkUrl: cleanUrl(d.origin_cover) || cleanUrl(d.cover) || cleanUrl(d.ai_dynamic_cover) || '',
+    artworkUrl:
+      cleanUrl(d.origin_cover) ||
+      cleanUrl(d.cover) ||
+      cleanUrl(d.ai_dynamic_cover) ||
+      cleanUrl(images[0]) ||
+      '',
     videoUrls,
     audioUrls,
     isSlideshow: images.length > 0 && videoUrls.length === 0,
@@ -341,7 +351,10 @@ export async function resolveTikTokUrl(
   // 1. Live cache captured from TikTok tab (hydration + API + React Fiber)
   if (!forceFetch && videoId) {
     const cached = getCachedTikTokItem(videoId);
-    if (cached && (cached.videoUrls?.length > 0 || cached.audioUrls?.length > 0)) {
+    if (
+      cached &&
+      (cached.videoUrls?.length > 0 || cached.audioUrls?.length > 0 || cached.images?.length > 0)
+    ) {
       return { kind: 'tiktok_video', track: cached };
     }
   }
@@ -357,7 +370,10 @@ export async function resolveTikTokUrl(
     if (res.ok) {
       const html = await res.text();
       const parsed = parseTikTokHtml(html, videoId);
-      if (parsed && (parsed.videoUrls.length > 0 || parsed.audioUrls.length > 0)) {
+      if (
+        parsed &&
+        (parsed.videoUrls.length > 0 || parsed.audioUrls.length > 0 || parsed.images?.length > 0)
+      ) {
         return { kind: 'tiktok_video', track: parsed };
       }
     }
@@ -410,6 +426,21 @@ export async function resolveTikTokUrl(
 export function buildTikTokStreamPlan(item, requestedFormat = 'mp4') {
   const fmt = (requestedFormat || 'mp4').toLowerCase();
 
+  if (fmt === 'zip' || fmt === 'slideshow' || fmt === 'photos') {
+    if (item.images?.length > 0) {
+      return {
+        platform: 'tiktok',
+        mode: 'tiktok_slideshow_zip',
+        imageUrls: item.images,
+        expectedExt: 'zip',
+        expectedMime: 'application/zip',
+        label: `ZIP (${item.images.length} Photos)`,
+        snipped: false,
+      };
+    }
+    throw new Error('This TikTok post has no slideshow photos.');
+  }
+
   if (fmt === 'mp3') {
     if (item.audioUrls?.length > 0 || item.videoUrls?.length > 0) {
       return {
@@ -438,9 +469,18 @@ export function buildTikTokStreamPlan(item, requestedFormat = 'mp4') {
     };
   }
 
-  if (item.isSlideshow && item.audioUrls?.length > 0) {
-    throw new Error('This TikTok post is a photo slideshow without video — choose MP3 to download its audio.');
+  // Auto-fallback to photo slideshow ZIP when user clicked default/MP4 on a Photo Post
+  if (item.images?.length > 0) {
+    return {
+      platform: 'tiktok',
+      mode: 'tiktok_slideshow_zip',
+      imageUrls: item.images,
+      expectedExt: 'zip',
+      expectedMime: 'application/zip',
+      label: `ZIP (${item.images.length} Photos)`,
+      snipped: false,
+    };
   }
 
-  throw new Error('No downloadable MP4 stream found for this TikTok video.');
+  throw new Error('No downloadable MP4 stream or slideshow found for this TikTok post.');
 }

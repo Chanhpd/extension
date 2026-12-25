@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Media Downloader Pro (SoundCloud, TikTok &amp; Facebook)</title>
+  <title>Media Downloader Pro (YouTube, SoundCloud, TikTok &amp; Facebook)</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <div class="app">
+  <div class="app" id="appRoot" data-platform="default">
     <!-- Top Header -->
     <header class="header">
       <div class="brand">
         <img src="../icons/icon32.png" alt="Logo" class="brand__logo" />
         <div class="brand__text">
           <h1 class="brand__title">Media Saver</h1>
-          <span class="brand__subtitle">SoundCloud &bull; TikTok &bull; Facebook</span>
+          <span class="brand__subtitle">YT &middot; SC &middot; TT &middot; FB</span>
         </div>
       </div>
       <div class="header__right">
@@ -37,54 +37,72 @@
           </svg>
           <span id="sfwBtnLabel">Covers</span>
         </button>
-        <div class="status-pill" id="authStatusPill" title="SoundCloud API connection status">
-          <span class="status-dot" id="authStatusDot"></span>
-          <span id="authStatusText">Ready</span>
+        <div class="status-pill platform-pill" id="platformPill" title="Active platform">
+          <span class="status-dot" id="platformDot"></span>
+          <span id="platformText">4 Sites</span>
         </div>
       </div>
     </header>
 
-    <!-- Navigation Tabs (distinct, unambiguous labels) -->
-    <nav class="tabs" role="tablist">
-      <button class="tab is-active" data-tab="download" role="tab" aria-selected="true">
-        <svg class="tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 3v12" />
-          <path d="m7 11 5 5 5-5" />
-          <path d="M5 20h14" />
-        </svg>
-        <span>Home</span>
-      </button>
-      <button class="tab" data-tab="queue" role="tab" aria-selected="false">
-        <svg class="tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-          <path d="M3 3v5h5" />
-          <path d="M12 7v5l4 2" />
-        </svg>
-        <span>History</span>
-        <span class="tab__badge hidden" id="activeCountBadge">0</span>
-      </button>
-      <button class="tab" data-tab="settings" role="tab" aria-selected="false">
-        <svg class="tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-        </svg>
-        <span>Settings</span>
-      </button>
-    </nav>
+    <!-- Segmented Pill Navigation Tabs -->
+    <div class="tabs-wrap">
+      <nav class="tabs" role="tablist">
+        <button class="tab is-active" data-tab="download" role="tab" aria-selected="true">
+          <svg class="tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3v12" />
+            <path d="m7 11 5 5 5-5" />
+            <path d="M5 20h14" />
+          </svg>
+          <span>Home</span>
+        </button>
+        <button class="tab" data-tab="queue" role="tab" aria-selected="false">
+          <svg class="tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M12 7v5l4 2" />
+          </svg>
+          <span>History</span>
+          <span class="tab__badge hidden" id="activeCountBadge">0</span>
+        </button>
+        <button class="tab" data-tab="settings" role="tab" aria-selected="false">
+          <svg class="tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+    </div>
 
     <!-- Global Banner / Feedback -->
     <div class="banner hidden" id="statusBanner"></div>
+
+    <!-- Update Available Banner (GitHub Releases / main branch) -->
+    <div class="update-banner hidden" id="updateBanner">
+      <div class="update-banner__text">
+        <div class="update-banner__title" id="updateBannerTitle">New version available</div>
+        <div class="update-banner__desc" id="updateBannerDesc">Update from GitHub to get the latest fixes.</div>
+      </div>
+      <div class="update-banner__actions">
+        <button type="button" class="btn btn--update btn--sm" id="updateDownloadBtn">Download</button>
+        <button type="button" class="update-dismiss-btn" id="updateDismissBtn" title="Dismiss notification">&times;</button>
+      </div>
+    </div>
 
     <!-- TAB 1: HOME (DETECT & SAVE) -->
     <main class="panel is-active" id="panel-download">
       <!-- URL Input Form -->
       <form class="url-form" id="urlForm">
         <div class="url-input-wrap">
+          <svg class="url-input__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
           <input
             type="text"
             id="urlInput"
             class="url-input"
-            placeholder="Paste SoundCloud, TikTok, or Facebook URL..."
+            placeholder="Paste YouTube, SoundCloud, TikTok, or FB link..."
             autocomplete="off"
             spellcheck="false"
           />
@@ -92,10 +110,46 @@
             &times;
           </button>
         </div>
-        <button type="submit" class="btn btn--primary" id="resolveBtn">
+        <button type="submit" class="btn btn--primary btn--load" id="resolveBtn">
           Load
         </button>
+        <button type="button" class="btn btn--ghost btn--batch-toggle" id="batchToggleBtn" title="Paste multiple URLs at once" aria-expanded="false">
+          <svg class="btn-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="8" y1="6" x2="21" y2="6" />
+            <line x1="8" y1="12" x2="21" y2="12" />
+            <line x1="8" y1="18" x2="21" y2="18" />
+            <line x1="3" y1="6" x2="3.01" y2="6" />
+            <line x1="3" y1="12" x2="3.01" y2="12" />
+            <line x1="3" y1="18" x2="3.01" y2="18" />
+          </svg>
+          <span>Batch</span>
+        </button>
       </form>
+
+      <!-- Batch Multi-URL Drawer -->
+      <section class="card batch-card hidden" id="batchCard">
+        <div class="batch-card__header">
+          <span class="batch-card__title">Batch URL Queue</span>
+          <span class="batch-card__count" id="batchCountLabel">0 valid links</span>
+        </div>
+        <textarea
+          id="batchTextarea"
+          class="batch-textarea"
+          rows="4"
+          placeholder="Paste multiple YouTube, SoundCloud, TikTok, or Facebook links (one per line)..."
+          spellcheck="false"
+        ></textarea>
+        <div class="batch-card__footer">
+          <select id="batchFormatSelect" class="select select--sm">
+            <option value="default">Default per platform</option>
+            <option value="mp3">All MP3 Audio</option>
+            <option value="mp4">All MP4 Video</option>
+          </select>
+          <button type="button" class="btn btn--primary btn--sm" id="batchEnqueueBtn" disabled>
+            Queue All
+          </button>
+        </div>
+      </section>
 
       <!-- SoundCloud Output Options (contextual: shown for SoundCloud tracks/playlists) -->
       <div class="sc-controls hidden" id="scControls">
@@ -131,27 +185,33 @@
             <circle cx="18" cy="16" r="3" />
           </svg>
         </div>
-        <p class="empty-card__title" id="emptyTitle">Open SoundCloud, TikTok, or Facebook</p>
+        <p class="empty-card__title" id="emptyTitle">Open YouTube, SoundCloud, TikTok, or Facebook</p>
         <p class="empty-card__desc" id="emptyDesc">
-          Play any track on <code>soundcloud.com</code>, watch videos on <code>tiktok.com</code> or <code>facebook.com</code>, or paste a link above.
+          Play any video or track, or paste a link above to start downloading.
         </p>
+        <div class="empty-platforms">
+          <button type="button" class="plat-chip plat-chip--yt" data-open-url="https://www.youtube.com">YouTube</button>
+          <button type="button" class="plat-chip plat-chip--sc" data-open-url="https://soundcloud.com">SoundCloud</button>
+          <button type="button" class="plat-chip plat-chip--tt" data-open-url="https://www.tiktok.com">TikTok</button>
+          <button type="button" class="plat-chip plat-chip--fb" data-open-url="https://www.facebook.com">Facebook</button>
+        </div>
       </div>
 
       <!-- Single SoundCloud Track Preview Card -->
-      <section class="card track-card hidden" id="trackCard">
-        <div class="track-card__top">
-          <img id="trackArt" class="track-card__art" alt="Cover artwork" />
-          <div class="track-card__meta">
+      <section class="card media-card hidden" id="trackCard">
+        <div class="media-card__hero">
+          <div class="thumb-wrap thumb-wrap--square">
+            <img id="trackArt" class="thumb-wrap__img" alt="Cover artwork" />
+            <span class="thumb-wrap__dur" id="trackDuration">0:00</span>
+          </div>
+          <div class="media-card__meta">
             <div class="track-card__badges" id="trackBadges"></div>
-            <h2 class="track-card__title" id="trackTitle">Track Title</h2>
-            <p class="track-card__artist" id="trackArtist">Artist Name</p>
-            <div class="track-card__sub">
-              <span id="trackDuration">0:00</span>
-              <span id="trackGenre"></span>
-            </div>
+            <h2 class="media-card__title" id="trackTitle">Track Title</h2>
+            <p class="media-card__sub" id="trackArtist">Artist Name</p>
+            <span class="media-card__extra" id="trackGenre"></span>
           </div>
         </div>
-        <div class="track-card__actions">
+        <div class="media-card__primary">
           <button type="button" class="btn btn--primary btn--full" id="downloadTrackBtn">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M12 3v12" />
@@ -167,29 +227,29 @@
       </section>
 
       <!-- TikTok Video Preview Card -->
-      <section class="card track-card tiktok-card hidden" id="tiktokCard">
-        <div class="track-card__top">
-          <img id="tiktokArt" class="track-card__art tiktok-card__art" alt="TikTok thumbnail" />
-          <div class="track-card__meta">
+      <section class="card media-card hidden" id="tiktokCard">
+        <div class="media-card__hero">
+          <div class="thumb-wrap thumb-wrap--portrait">
+            <img id="tiktokArt" class="thumb-wrap__img" alt="TikTok thumbnail" />
+            <span class="thumb-wrap__dur" id="tiktokDuration">0:00</span>
+          </div>
+          <div class="media-card__meta">
             <div class="track-card__badges" id="tiktokBadges"></div>
-            <h2 class="track-card__title" id="tiktokTitle">TikTok Video</h2>
-            <p class="track-card__artist" id="tiktokArtist">@creator</p>
-            <div class="track-card__sub">
-              <span id="tiktokDuration">0:00</span>
-              <span id="tiktokMusic" class="truncate"></span>
-            </div>
+            <h2 class="media-card__title" id="tiktokTitle">TikTok Video</h2>
+            <p class="media-card__sub" id="tiktokArtist">@creator</p>
+            <span class="media-card__extra truncate" id="tiktokMusic"></span>
           </div>
         </div>
-        <div class="tiktok-card__actions">
+        <div class="media-card__primary">
           <button type="button" class="btn btn--tiktok-mp4 btn--full" id="downloadTikTokMp4Btn">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M12 3v12" />
               <path d="m7 11 5 5 5-5" />
               <path d="M5 20h14" />
             </svg>
-            <span>Save MP4</span>
+            <span id="downloadTikTokMp4Label">Save MP4</span>
           </button>
-          <button type="button" class="btn btn--tiktok-mp3 btn--full" id="downloadTikTokMp3Btn">
+          <button type="button" class="btn btn--audio-mp3 btn--full" id="downloadTikTokMp3Btn">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
               <path d="M9 18V5l12-2v13" />
               <circle cx="6" cy="18" r="3" />
@@ -198,28 +258,39 @@
             <span>Save MP3</span>
           </button>
         </div>
-        <div class="tiktok-card__secondary">
-          <button type="button" class="btn btn--ghost btn--sm btn--full" id="downloadTikTokCoverBtn">
-            Save Cover Image
+        <!-- TikTok Photo Slideshow Gallery -->
+        <div class="slideshow-box hidden" id="tiktokSlideshowBox">
+          <div class="slideshow-box__header">
+            <span class="slideshow-box__title" id="tiktokSlideshowTitle">Photos</span>
+            <span class="slideshow-box__hint">Click any photo to save</span>
+          </div>
+          <div class="slideshow-grid" id="tiktokSlideshowGrid"></div>
+        </div>
+        <div class="media-card__extras">
+          <button type="button" class="chip-btn hidden" id="downloadTikTokZipBtn">
+            All Photos (.zip)
+          </button>
+          <button type="button" class="chip-btn" id="downloadTikTokCoverBtn">
+            Cover Image
           </button>
         </div>
       </section>
 
       <!-- Facebook Video Preview Card -->
-      <section class="card track-card facebook-card hidden" id="facebookCard">
-        <div class="track-card__top">
-          <img id="facebookArt" class="track-card__art facebook-card__art" alt="Facebook thumbnail" />
-          <div class="track-card__meta">
+      <section class="card media-card hidden" id="facebookCard">
+        <div class="media-card__hero">
+          <div class="thumb-wrap thumb-wrap--landscape">
+            <img id="facebookArt" class="thumb-wrap__img" alt="Facebook thumbnail" />
+            <span class="thumb-wrap__dur" id="facebookDuration">Video</span>
+          </div>
+          <div class="media-card__meta">
             <div class="track-card__badges" id="facebookBadges"></div>
-            <h2 class="track-card__title" id="facebookTitle">Facebook Video</h2>
-            <p class="track-card__artist" id="facebookArtist">Facebook</p>
-            <div class="track-card__sub">
-              <span id="facebookDuration">Video</span>
-              <span id="facebookQualityHint" class="truncate"></span>
-            </div>
+            <h2 class="media-card__title" id="facebookTitle">Facebook Video</h2>
+            <p class="media-card__sub" id="facebookArtist">Facebook</p>
+            <span class="media-card__extra truncate" id="facebookQualityHint"></span>
           </div>
         </div>
-        <div class="facebook-card__actions">
+        <div class="media-card__primary">
           <button type="button" class="btn btn--facebook-mp4 btn--full" id="downloadFacebookHdBtn">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M12 3v12" />
@@ -228,7 +299,7 @@
             </svg>
             <span id="downloadFacebookHdLabel">Save MP4 HD</span>
           </button>
-          <button type="button" class="btn btn--tiktok-mp3 btn--full" id="downloadFacebookMp3Btn">
+          <button type="button" class="btn btn--audio-mp3 btn--full" id="downloadFacebookMp3Btn">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
               <path d="M9 18V5l12-2v13" />
               <circle cx="6" cy="18" r="3" />
@@ -237,13 +308,133 @@
             <span>Save MP3</span>
           </button>
         </div>
-        <div class="facebook-card__secondary">
-          <button type="button" class="btn btn--ghost btn--sm btn--full" id="downloadFacebookSdBtn">
-            Save SD MP4
+        <div class="media-card__extras">
+          <button type="button" class="chip-btn" id="downloadFacebookSdBtn">
+            SD MP4
           </button>
-          <button type="button" class="btn btn--ghost btn--sm btn--full" id="downloadFacebookCoverBtn">
-            Save Thumbnail
+          <button type="button" class="chip-btn" id="downloadFacebookCoverBtn">
+            Thumbnail
           </button>
+        </div>
+      </section>
+
+      <!-- YouTube Video Preview Card -->
+      <section class="card media-card hidden" id="youtubeCard">
+        <div class="media-card__hero">
+          <div class="thumb-wrap thumb-wrap--wide">
+            <img id="youtubeArt" class="thumb-wrap__img" alt="YouTube thumbnail" />
+            <span class="thumb-wrap__dur" id="youtubeDuration">0:00</span>
+          </div>
+          <div class="media-card__meta">
+            <div class="track-card__badges" id="youtubeBadges"></div>
+            <h2 class="media-card__title" id="youtubeTitle">YouTube Video</h2>
+            <p class="media-card__sub" id="youtubeArtist">Channel</p>
+            <span class="media-card__extra truncate" id="youtubeQualityHint"></span>
+          </div>
+        </div>
+
+        <!-- 1-Click Quality Chips -->
+        <div class="quality-section">
+          <div class="quality-section__header">
+            <span class="quality-section__label">Quality</span>
+            <span class="quality-section__size" id="ytSelectedSizeHint"></span>
+          </div>
+          <div class="quality-chips" id="ytQualityChips"></div>
+          <select id="ytQualitySelect" class="hidden" aria-hidden="true"></select>
+        </div>
+
+        <div class="media-card__primary">
+          <button type="button" class="btn btn--youtube-mp4 btn--full" id="downloadYouTubeMp4Btn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 3v12" />
+              <path d="m7 11 5 5 5-5" />
+              <path d="M5 20h14" />
+            </svg>
+            <span id="downloadYouTubeMp4Label">Save MP4</span>
+          </button>
+          <button type="button" class="btn btn--audio-mp3 btn--full" id="downloadYouTubeMp3Btn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+            <span>Save MP3</span>
+          </button>
+        </div>
+
+        <!-- Compact Extras Bar -->
+        <div class="media-card__extras">
+          <button type="button" class="chip-btn" id="downloadYouTubeM4aBtn">
+            M4A Audio
+          </button>
+          <button type="button" class="chip-btn" id="downloadYouTubeCoverBtn">
+            HD Thumb
+          </button>
+          <button type="button" class="chip-btn hidden" id="toggleYouTubeSubBtn" aria-expanded="false">
+            <span id="toggleYouTubeSubLabel">Subtitles</span>
+          </button>
+        </div>
+
+        <!-- Collapsible Subtitles Drawer -->
+        <div class="sub-drawer hidden" id="youtubeSubtitleRow">
+          <select id="ytSubtitleSelect" class="select select--sm" style="flex: 1;"></select>
+          <button type="button" class="btn btn--ghost btn--sm" id="downloadYouTubeSrtBtn" title="Save subtitles as .srt">
+            .SRT
+          </button>
+          <button type="button" class="btn btn--ghost btn--sm" id="downloadYouTubeTxtBtn" title="Save transcript as plain .txt">
+            .TXT
+          </button>
+        </div>
+
+        <!-- 1-Click YouTube Quick Controls -->
+        <div class="yt-quick-bar" id="ytQuickBar">
+          <span class="yt-quick-bar__label">YouTube</span>
+          <div class="yt-quick-bar__pills">
+            <button type="button" class="quick-toggle-pill" id="ytQuickHideAdsBtn" title="Hide &amp; auto-skip YouTube ads">
+              Ad Block
+            </button>
+            <button type="button" class="quick-toggle-pill" id="ytQuickAutoHdBtn" title="Auto-select best HD quality">
+              Auto HD
+            </button>
+            <button type="button" class="quick-toggle-pill" id="ytQuickKeepPlayingBtn" title="Auto-skip Continue watching prompt">
+              No Pause
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsible Quick Filename & ID3 Tag Editor -->
+      <section class="rename-bar hidden" id="quickRenameBar">
+        <button type="button" class="rename-bar__toggle" id="renameToggleBtn" aria-expanded="false">
+          <div class="rename-bar__toggle-left">
+            <svg class="rename-bar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+            </svg>
+            <span class="rename-bar__preview truncate" id="renamePreviewText">Edit filename &amp; tags</span>
+          </div>
+          <span class="rename-bar__chevron" id="renameChevron">Edit</span>
+        </button>
+        <div class="rename-bar__body hidden" id="renameBody">
+          <div class="rename-bar__inputs">
+            <input
+              type="text"
+              id="renameTitleInput"
+              class="input input--sm rename-bar__title"
+              placeholder="Filename / Title..."
+              autocomplete="off"
+            />
+            <input
+              type="text"
+              id="renameArtistInput"
+              class="input input--sm rename-bar__artist"
+              placeholder="Artist"
+              autocomplete="off"
+            />
+          </div>
+          <div class="rename-bar__tools">
+            <button type="button" class="link-btn hidden" id="stripHashtagsNowBtn">Strip #tags</button>
+            <button type="button" class="link-btn hidden" id="resetRenameBtn">Reset</button>
+          </div>
         </div>
       </section>
 
@@ -263,9 +454,14 @@
             <input type="checkbox" id="selectAllTracks" checked />
             <span>Select all (<span id="selectedCount">0</span>)</span>
           </label>
-          <button type="button" class="btn btn--primary btn--sm" id="downloadPlaylistBtn">
-            Save Selected
-          </button>
+          <div class="playlist-toolbar__right">
+            <button type="button" class="link-btn hidden" id="skipSavedTracksBtn" title="Uncheck tracks already in download history">
+              Skip saved
+            </button>
+            <button type="button" class="btn btn--primary btn--sm" id="downloadPlaylistBtn">
+              Save Selected
+            </button>
+          </div>
         </div>
 
         <div class="playlist-list" id="playlistTrackList"></div>
@@ -278,112 +474,288 @@
         <span class="section-label" id="queueSummary">Recent Saves</span>
         <button type="button" class="link-btn hidden" id="clearHistoryBtn">Clear history</button>
       </div>
+      <div class="history-filters" id="historyFilters">
+        <div class="filter-pills" id="historyPlatformFilters">
+          <button type="button" class="filter-pill is-active" data-filter="all">All</button>
+          <button type="button" class="filter-pill" data-filter="youtube">YT</button>
+          <button type="button" class="filter-pill" data-filter="soundcloud">SC</button>
+          <button type="button" class="filter-pill" data-filter="tiktok">TT</button>
+          <button type="button" class="filter-pill" data-filter="facebook">FB</button>
+        </div>
+        <input
+          type="text"
+          id="historySearchInput"
+          class="input input--sm history-search"
+          placeholder="Search..."
+          autocomplete="off"
+        />
+      </div>
       <div class="queue-list" id="queueList"></div>
       <div class="empty-mini hidden" id="queueEmpty">
-        No saved files yet. Pick a SoundCloud track, TikTok video, or Facebook video from <strong>Home</strong>.
+        No saved files yet. Pick a YouTube, SoundCloud, TikTok, or Facebook item from <strong>Home</strong>.
       </div>
     </main>
 
-    <!-- TAB 3: SETTINGS -->
+    <!-- TAB 3: SETTINGS (Categorized per platform to stay uncluttered) -->
     <main class="panel" id="panel-settings">
-      <div class="settings-section-label">Output &amp; Files</div>
-      <div class="settings-group">
-        <label class="field">
-          <span class="field__label">SoundCloud Audio Format</span>
-          <select id="settingFormat" class="select">
-            <option value="mp3">MP3 (192kbps — Universal Compatibility)</option>
-            <option value="aac">M4A / AAC (Native Best Quality &bull; Fastest)</option>
-            <option value="original">Original Artist File (when enabled)</option>
-          </select>
-        </label>
+      <div class="settings-subtabs" id="settingsSubTabs" role="tablist">
+        <button type="button" class="settings-subtab is-active" data-settings-tab="general" role="tab" aria-selected="true">General</button>
+        <button type="button" class="settings-subtab" data-settings-tab="youtube" role="tab" aria-selected="false">YouTube</button>
+        <button type="button" class="settings-subtab" data-settings-tab="soundcloud" role="tab" aria-selected="false">SoundCloud</button>
+        <button type="button" class="settings-subtab" data-settings-tab="tiktok" role="tab" aria-selected="false">TikTok</button>
+        <button type="button" class="settings-subtab" data-settings-tab="facebook" role="tab" aria-selected="false">FB</button>
+      </div>
 
-        <label class="field">
-          <span class="field__label">TikTok Default Format</span>
-          <select id="settingTikTokFormat" class="select">
-            <option value="mp4">MP4 Video (No-Watermark HD)</option>
-            <option value="mp3">MP3 Audio Only</option>
-          </select>
-        </label>
-
-        <label class="field">
-          <span class="field__label">Facebook Default Format</span>
-          <select id="settingFacebookFormat" class="select">
-            <option value="mp4_hd">MP4 Video (Best HD Quality)</option>
-            <option value="mp4_sd">MP4 Video (SD / Smaller File)</option>
-            <option value="mp3">MP3 Audio Only</option>
-          </select>
-        </label>
-
-        <label class="field">
-          <span class="field__label">Filename Template</span>
-          <select id="settingFilename" class="select">
-            <option value="{title}">Title only (Default)</option>
-            <option value="{artist} - {title}">Creator - Title</option>
-            <option value="{artist} - {title} [{id}]">Creator - Title [ID]</option>
-          </select>
-        </label>
-
-        <div class="field-row">
-          <label class="field" style="flex: 1;">
-            <span class="field__label">Save Folder</span>
-            <input type="text" id="settingFolder" class="input" placeholder="MediaDownloader" />
-          </label>
-          <label class="field" style="width: 110px;">
-            <span class="field__label">Parallel</span>
-            <select id="settingConcurrent" class="select">
-              <option value="1">1 item</option>
-              <option value="2">2 items</option>
-              <option value="3">3 items</option>
+      <!-- GENERAL SETTINGS -->
+      <div class="settings-pane is-active" id="settings-pane-general">
+        <div class="settings-section-label">Files &amp; Queue</div>
+        <div class="settings-group">
+          <label class="field">
+            <span class="field__label">Filename Template</span>
+            <select id="settingFilename" class="select">
+              <option value="{title}">Title only (Default)</option>
+              <option value="{artist} - {title}">Creator - Title</option>
+              <option value="{artist} - {title} [{id}]">Creator - Title [ID]</option>
             </select>
+          </label>
+
+          <div class="field-row">
+            <label class="field" style="flex: 1;">
+              <span class="field__label">Save Folder</span>
+              <input type="text" id="settingFolder" class="input" placeholder="MediaDownloader" />
+            </label>
+            <label class="field" style="width: 112px;">
+              <span class="field__label">Parallel</span>
+              <select id="settingConcurrent" class="select">
+                <option value="1">1 item</option>
+                <option value="2">2 items</option>
+                <option value="3">3 items</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-section-label">Behavior &amp; Privacy</div>
+        <div class="settings-group">
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Strip #hashtags from Filenames</div>
+              <div class="setting-desc">Auto-clean TikTok &amp; Facebook #tags when saving files</div>
+            </div>
+            <input type="checkbox" id="settingStripHashtags" class="switch" />
+          </label>
+
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">In-Page Buttons</div>
+              <div class="setting-desc">Show quick save buttons on YouTube, SoundCloud, TikTok &amp; FB</div>
+            </div>
+            <input type="checkbox" id="settingShowButtons" class="switch" />
+          </label>
+
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Hide Cover Previews (SFW)</div>
+              <div class="setting-desc">Hide cover thumbnails inside the extension popup</div>
+            </div>
+            <input type="checkbox" id="settingHideCovers" class="switch" />
+          </label>
+        </div>
+
+        <div class="settings-section-label">Shortcuts</div>
+        <div class="settings-group">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Keyboard Shortcuts</div>
+              <div class="setting-desc"><code>Alt+Shift+D</code> Quick Save &bull; <code>Alt+Shift+M</code> Save MP3</div>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="openShortcutsBtn">
+              Customize
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-section-label">Updates</div>
+        <div class="settings-group">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title" id="appVersionLabel">Media Saver v1.4.0</div>
+              <div class="setting-desc" id="updateStatusDetail">Checks GitHub Releases automatically every 12h</div>
+            </div>
+            <div class="setting-actions">
+              <button type="button" class="btn btn--ghost btn--sm" id="checkUpdatesBtn">Check</button>
+              <button type="button" class="btn btn--ghost btn--sm" id="reloadExtBtn" title="Reload extension to load updated files from disk">Reload</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- YOUTUBE SETTINGS -->
+      <div class="settings-pane" id="settings-pane-youtube">
+        <div class="settings-section-label">Download Default</div>
+        <div class="settings-group">
+          <label class="field">
+            <span class="field__label">YouTube Default Format</span>
+            <select id="settingYouTubeFormat" class="select">
+              <option value="mp4_1080">MP4 Video (1080p Full HD)</option>
+              <option value="mp4_720">MP4 Video (720p HD)</option>
+              <option value="mp4_480">MP4 Video (480p SD)</option>
+              <option value="mp3">MP3 Audio Only (192kbps)</option>
+              <option value="m4a">M4A Native Audio (Fastest)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="settings-section-label">Ad Hiding &amp; Enhancer</div>
+        <div class="settings-group">
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Hide &amp; Auto-Skip YouTube Ads</div>
+              <div class="setting-desc">Hide banner/feed ads &amp; auto-mute/skip video ads cleanly</div>
+            </div>
+            <input type="checkbox" id="settingYtHideAds" class="switch" />
+          </label>
+
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">YouTube Enhancer Toolbar</div>
+              <div class="setting-desc">Speed 0.2x–6x (0.1 step), A-B Loop, Boost 300% + Limiter/EQ, Snap, PiP &amp; Focus</div>
+            </div>
+            <input type="checkbox" id="settingYtEnhancer" class="switch" />
+          </label>
+
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Auto Best Quality (HD/1080p)</div>
+              <div class="setting-desc">Automatically select highest HD resolution on YouTube videos</div>
+            </div>
+            <input type="checkbox" id="settingYtAutoQuality" class="switch" />
+          </label>
+
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Auto-Skip &ldquo;Continue watching?&rdquo;</div>
+              <div class="setting-desc">Keep background music &amp; playlists playing without idle pauses</div>
+            </div>
+            <input type="checkbox" id="settingYtAutoKeepPlaying" class="switch" />
+          </label>
+
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Remember Playback Speed</div>
+              <div class="setting-desc">Keep your selected playback speed across YouTube videos</div>
+            </div>
+            <input type="checkbox" id="settingYtRememberSpeed" class="switch" />
+          </label>
+
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Hide Shorts Shelf</div>
+              <div class="setting-desc">Hide distracting YouTube Shorts rows on Home &amp; sidebar</div>
+            </div>
+            <input type="checkbox" id="settingYtHideShorts" class="switch" />
+          </label>
+
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Redirect Shorts &rarr; Watch Player</div>
+              <div class="setting-desc">Open Shorts in normal player with full seekbar &amp; tools</div>
+            </div>
+            <input type="checkbox" id="settingYtRedirectShorts" class="switch" />
           </label>
         </div>
       </div>
 
-      <div class="settings-section-label">Privacy &amp; Behavior</div>
-      <div class="settings-group">
-        <label class="toggle-row">
-          <div>
-            <div class="setting-title">Hide Cover Previews (SFW)</div>
-            <div class="setting-desc">Hide cover thumbnails inside the extension popup</div>
-          </div>
-          <input type="checkbox" id="settingHideCovers" class="switch" />
-        </label>
+      <!-- SOUNDCLOUD SETTINGS -->
+      <div class="settings-pane" id="settings-pane-soundcloud">
+        <div class="settings-section-label">Audio &amp; Metadata</div>
+        <div class="settings-group">
+          <label class="field">
+            <span class="field__label">SoundCloud Audio Format</span>
+            <select id="settingFormat" class="select">
+              <option value="mp3">MP3 (192kbps — Universal Compatibility)</option>
+              <option value="aac">M4A / AAC (Native Best Quality &bull; Fastest)</option>
+              <option value="original">Original Artist File (when enabled)</option>
+            </select>
+          </label>
 
-        <label class="toggle-row">
-          <div>
-            <div class="setting-title">Embed Cover Art in MP3</div>
-            <div class="setting-desc">Turn off to save MP3 files without cover artwork</div>
-          </div>
-          <input type="checkbox" id="settingEmbedCover" class="switch" />
-        </label>
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Embed Cover Art in MP3</div>
+              <div class="setting-desc">Turn off to save MP3 files without cover artwork</div>
+            </div>
+            <input type="checkbox" id="settingEmbedCover" class="switch" />
+          </label>
 
-        <label class="toggle-row">
-          <div>
-            <div class="setting-title">Embed ID3v2 Text Tags</div>
-            <div class="setting-desc">Write title, artist, album, and year into MP3 files</div>
-          </div>
-          <input type="checkbox" id="settingEmbedMeta" class="switch" />
-        </label>
+          <label class="toggle-row">
+            <div>
+              <div class="setting-title">Embed ID3v2 Text Tags</div>
+              <div class="setting-desc">Write title, artist, album, and year into MP3 files</div>
+            </div>
+            <input type="checkbox" id="settingEmbedMeta" class="switch" />
+          </label>
+        </div>
 
-        <label class="toggle-row">
-          <div>
-            <div class="setting-title">In-Page Buttons</div>
-            <div class="setting-desc">Show quick save buttons on SoundCloud, TikTok &amp; Facebook</div>
+        <div class="settings-section-label">API Connection</div>
+        <div class="settings-group">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title setting-title--inline">
+                <span>SoundCloud API</span>
+                <span class="status-pill status-pill--inline" id="authStatusPill">
+                  <span class="status-dot" id="authStatusDot"></span>
+                  <span id="authStatusText">Ready</span>
+                </span>
+              </div>
+              <div class="setting-desc" id="apiStatusDetail">Checking SoundCloud client_id...</div>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="refreshClientIdBtn">
+              Refresh
+            </button>
           </div>
-          <input type="checkbox" id="settingShowButtons" class="switch" />
-        </label>
+        </div>
       </div>
 
-      <div class="settings-section-label">Connection</div>
-      <div class="settings-group">
-        <div class="setting-row">
-          <div>
-            <div class="setting-title">SoundCloud API</div>
-            <div class="setting-desc" id="apiStatusDetail">Checking SoundCloud client_id...</div>
-          </div>
-          <button type="button" class="btn btn--ghost btn--sm" id="refreshClientIdBtn">
-            Refresh
-          </button>
+      <!-- TIKTOK SETTINGS -->
+      <div class="settings-pane" id="settings-pane-tiktok">
+        <div class="settings-section-label">Download Default</div>
+        <div class="settings-group">
+          <label class="field">
+            <span class="field__label">TikTok Default Format</span>
+            <select id="settingTikTokFormat" class="select">
+              <option value="mp4">MP4 Video (No-Watermark HD)</option>
+              <option value="mp3">MP3 Audio Only</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="settings-section-label">Included Capabilities</div>
+        <div class="settings-group platform-info-card">
+          <div class="platform-info-item">No-watermark HD MP4 extraction straight from your active session</div>
+          <div class="platform-info-item">Photo slideshow gallery preview, single-photo save &amp; full .ZIP bundle</div>
+          <div class="platform-info-item">Original MP3 audio &amp; automatic #hashtag filename cleanup</div>
+        </div>
+      </div>
+
+      <!-- FACEBOOK SETTINGS -->
+      <div class="settings-pane" id="settings-pane-facebook">
+        <div class="settings-section-label">Download Default</div>
+        <div class="settings-group">
+          <label class="field">
+            <span class="field__label">Facebook Default Format</span>
+            <select id="settingFacebookFormat" class="select">
+              <option value="mp4_hd">MP4 Video (Best HD Quality)</option>
+              <option value="mp4_sd">MP4 Video (SD / Smaller File)</option>
+              <option value="mp3">MP3 Audio Only</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="settings-section-label">Included Capabilities</div>
+        <div class="settings-group platform-info-card">
+          <div class="platform-info-item">QuickTime/iOS-compatible H.264 DASH HD MP4 + AAC muxing</div>
+          <div class="platform-info-item">Works across Feed, Reels, Watch, Groups &amp; logged-in videos</div>
+          <div class="platform-info-item">Direct MP3 extraction &amp; high-res thumbnail download</div>
         </div>
       </div>
     </main>

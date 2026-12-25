@@ -12,6 +12,7 @@
   const localCache = new Map(); // videoId -> normalized TikTok item
   let showPageButtons = true;
   let latestQueue = [];
+  let savedHistory = [];
   let scanScheduled = false;
 
   const DOWNLOAD_SVG = `<svg class="ttdl-btn__icon" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>`;
@@ -309,6 +310,19 @@
     return pill;
   }
 
+  function isSavedInHistory(videoId, fmt) {
+    if (!videoId || !savedHistory.length) return null;
+    return (
+      savedHistory.find((h) => {
+        if (h.platform !== 'tiktok') return false;
+        if (String(h.trackId || '') !== videoId) return false;
+        const hKey = (h.formatKey || h.formatLabel || '').toLowerCase();
+        if (fmt === 'mp3') return hKey === 'mp3';
+        return hKey === 'mp4' || hKey === 'zip' || hKey.includes('mp4');
+      }) || null
+    );
+  }
+
   function syncPillsWithQueue() {
     document.querySelectorAll('.ttdl-pill').forEach((pill) => {
       const videoId = pill.dataset.ttdlVideoId;
@@ -321,7 +335,20 @@
             String(j.track?.id || '') === videoId &&
             (j.formatOverride || 'mp4').toLowerCase() === fmt
         );
-        if (!job) return;
+        if (!job) {
+          const hist = isSavedInHistory(videoId, fmt);
+          if (hist) {
+            setBtnState(btn, 'done', fmt.toUpperCase());
+            btn.title = `Already saved (${hist.formatLabel || fmt.toUpperCase()}) — click to download again`;
+          } else if (btn.classList.contains('is-done')) {
+            setBtnState(btn, 'idle', fmt.toUpperCase());
+            btn.title =
+              fmt === 'mp3'
+                ? 'Download TikTok Audio (MP3)'
+                : 'Download TikTok Video (MP4 No-Watermark)';
+          }
+          return;
+        }
         if (job.status === 'queued' || job.status === 'resolving') {
           setBtnState(btn, 'busy', '...');
         } else if (job.status === 'downloading') {
@@ -433,6 +460,17 @@
       return false;
     }
 
+    if (message.type === 'HISTORY_UPDATED') {
+      savedHistory = Array.isArray(message.history) ? message.history : [];
+      syncPillsWithQueue();
+      return false;
+    }
+
+    if (message.type === 'SHOW_TOAST') {
+      showToast(message.message || '', message.variant || 'info', 3000);
+      return false;
+    }
+
     if (message.type === 'SETTINGS_UPDATED') {
       showPageButtons = message.settings?.showPageButtons !== false;
       scheduleScan();
@@ -444,13 +482,16 @@
       requestBridgeInspect();
       setTimeout(() => {
         const active = getActiveViewportVideo();
+        const pageUrl = window.location.href.split('?')[0];
+        const pageId = extractIdFromText(pageUrl);
+        const pageCached = !active?.cachedItem && pageId ? localCache.get(pageId) || null : null;
         sendResponse({
           platform: 'tiktok',
-          pageUrl: window.location.href.split('?')[0],
-          activeVideoUrl: active?.permalinkUrl || '',
-          activeVideoId: active?.videoId || '',
+          pageUrl,
+          activeVideoUrl: active?.permalinkUrl || (pageId ? pageUrl : ''),
+          activeVideoId: active?.videoId || pageId || '',
           fallbackVideoUrl: active?.fallbackVideoUrl || '',
-          cachedItem: active?.cachedItem || null,
+          cachedItem: active?.cachedItem || pageCached,
           domMeta: active?.domMeta || null,
         });
       }, 120);
@@ -467,6 +508,7 @@
     }
     showPageButtons = res.settings?.showPageButtons !== false;
     latestQueue = Array.isArray(res.queue) ? res.queue : [];
+    savedHistory = Array.isArray(res.history) ? res.history : [];
     scheduleScan();
   });
 

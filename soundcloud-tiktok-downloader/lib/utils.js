@@ -1,18 +1,43 @@
 // Shared utilities for SoundCloud, TikTok & Facebook Downloader Pro
 
 export const DEFAULT_SETTINGS = {
-  settingsVersion: 4,
+  settingsVersion: 6,
   formatPreference: 'mp3', // SoundCloud: 'mp3' | 'aac' | 'original'
   tiktokFormatPreference: 'mp4', // TikTok: 'mp4' | 'mp3'
   facebookFormatPreference: 'mp4_hd', // Facebook: 'mp4_hd' | 'mp4_sd' | 'mp3'
+  youtubeFormatPreference: 'mp4_1080', // YouTube: 'mp4_1080' | 'mp4_720' | 'mp4_480' | 'mp3' | 'm4a'
   embedMetadata: true,
   embedCoverArt: true,
+  stripHashtags: true,
   hideCoverPreviews: false,
   filenameTemplate: '{title}',
   downloadFolder: 'MediaDownloader',
   concurrentDownloads: 2,
   showPageButtons: true,
+  // YouTube Enhancer settings
+  ytEnhancerEnabled: true,
+  ytHideAds: true,
+  ytAutoMaxQuality: true,
+  ytAutoKeepPlaying: true,
+  ytRememberSpeed: false,
+  ytPreferredSpeed: 1,
+  ytHideShorts: false,
+  ytRedirectShorts: false,
 };
+
+/**
+ * Strip #hashtags (including Unicode/Vietnamese tags) from noisy social captions.
+ * Falls back to the original text if the caption consisted solely of hashtags.
+ */
+export function stripHashtagsFromTitle(text) {
+  if (!text || typeof text !== 'string') return '';
+  const cleaned = text
+    .replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-–—|•·,.:;!?]+|[\s\-–—|•·,:;]+$/g, '')
+    .trim();
+  return cleaned.length >= 2 ? cleaned : text.replace(/\s+/g, ' ').trim();
+}
 
 /**
  * Sanitize a string so it is safe as a filename across macOS, Windows, and Linux.
@@ -34,7 +59,12 @@ export function sanitizeFilename(name, maxLength = 150) {
 export function buildFilename(item, ext, settings = DEFAULT_SETTINGS) {
   const template = settings.filenameTemplate || DEFAULT_SETTINGS.filenameTemplate;
   const artist = sanitizeFilename(item.artist || item.user?.username || 'Unknown', 60);
-  const title = sanitizeFilename(item.title || `Media ${item.id || ''}`, 150);
+  const rawTitle = item.title || `Media ${item.id || ''}`;
+  const processedTitle =
+    settings.stripHashtags !== false && !item.customFilenameTitle
+      ? stripHashtagsFromTitle(rawTitle) || rawTitle
+      : rawTitle;
+  const title = sanitizeFilename(processedTitle, 150);
   const id = String(item.id || '');
   const playlist = item.playlistTitle ? sanitizeFilename(item.playlistTitle, 60) : '';
 
@@ -49,7 +79,9 @@ export function buildFilename(item, ext, settings = DEFAULT_SETTINGS) {
 
   const rootFolder = sanitizeFilename(settings.downloadFolder || '', 50);
   const platformFolder =
-    item.platform === 'tiktok'
+    item.platform === 'youtube'
+      ? 'YouTube'
+      : item.platform === 'tiktok'
       ? 'TikTok'
       : item.platform === 'facebook'
       ? 'Facebook'
@@ -255,6 +287,75 @@ export function extractFacebookVideoId(rawUrl) {
   return '';
 }
 
+/**
+ * Normalize a YouTube URL (youtube.com/watch, shorts, live, embed, music.youtube.com, youtu.be).
+ */
+export function normalizeYouTubeUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  let trimmed = rawUrl.trim();
+  if (!/^https?:\/\//i.test(trimmed)) {
+    if (/^(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(trimmed)) {
+      trimmed = `https://${trimmed}`;
+    } else {
+      return '';
+    }
+  }
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.toLowerCase();
+    const validHosts = new Set([
+      'youtube.com',
+      'www.youtube.com',
+      'm.youtube.com',
+      'music.youtube.com',
+      'youtu.be',
+      'www.youtu.be',
+    ]);
+    if (!validHosts.has(host)) return '';
+
+    const videoId = extractYouTubeVideoId(u.toString());
+    if (videoId) {
+      if (u.pathname.startsWith('/shorts/')) {
+        return `https://www.youtube.com/shorts/${videoId}`;
+      }
+      return `https://www.youtube.com/watch?v=${videoId}`;
+    }
+
+    if (host === 'youtube.com') u.hostname = 'www.youtube.com';
+    u.hash = '';
+    return u.toString();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Extract the 11-character YouTube video ID from any YouTube URL.
+ */
+export function extractYouTubeVideoId(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  try {
+    const u = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
+    const host = u.hostname.toLowerCase();
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
+      const seg = u.pathname.split('/').filter(Boolean)[0] || '';
+      if (/^[A-Za-z0-9_-]{11}$/.test(seg)) return seg;
+    }
+    const vParam = u.searchParams.get('v');
+    if (vParam && /^[A-Za-z0-9_-]{11}$/.test(vParam)) return vParam;
+    const pathMatch = u.pathname.match(/\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})/);
+    if (pathMatch) return pathMatch[1];
+  } catch {
+    const m = rawUrl.match(/(?:[?&]v=|youtu\.be\/|\/(?:shorts|embed|live|v)\/)([A-Za-z0-9_-]{11})/);
+    if (m) return m[1];
+  }
+  return '';
+}
+
+export function isYouTubeUrl(url) {
+  return Boolean(normalizeYouTubeUrl(url));
+}
+
 export function isSoundCloudUrl(url) {
   return Boolean(normalizeSoundCloudUrl(url));
 }
@@ -268,10 +369,11 @@ export function isFacebookUrl(url) {
 }
 
 /**
- * Detect whether a URL belongs to SoundCloud, TikTok, or Facebook.
- * @returns {'soundcloud' | 'tiktok' | 'facebook' | null}
+ * Detect whether a URL belongs to YouTube, SoundCloud, TikTok, or Facebook.
+ * @returns {'youtube' | 'soundcloud' | 'tiktok' | 'facebook' | null}
  */
 export function detectPlatform(url) {
+  if (isYouTubeUrl(url)) return 'youtube';
   if (isTikTokUrl(url)) return 'tiktok';
   if (isFacebookUrl(url)) return 'facebook';
   if (isSoundCloudUrl(url)) return 'soundcloud';
@@ -280,6 +382,38 @@ export function detectPlatform(url) {
 
 export function isSupportedUrl(url) {
   return detectPlatform(url) !== null;
+}
+
+/**
+ * Extract unique, normalized supported URLs (YouTube, SoundCloud, TikTok, Facebook) from arbitrary multiline text.
+ * @returns {Array<{ url: string, platform: 'youtube'|'soundcloud'|'tiktok'|'facebook' }>}
+ */
+export function extractSupportedUrlsFromText(text) {
+  if (!text || typeof text !== 'string') return [];
+  const tokens = text
+    .split(/[\s\r\n,]+/)
+    .map((t) => t.replace(/^[<("']+|[>)"';]+$/g, '').trim())
+    .filter(Boolean);
+
+  const seen = new Set();
+  const out = [];
+  for (const token of tokens) {
+    const platform = detectPlatform(token);
+    if (!platform) continue;
+    const normalized =
+      platform === 'youtube'
+        ? normalizeYouTubeUrl(token)
+        : platform === 'tiktok'
+        ? normalizeTikTokUrl(token)
+        : platform === 'facebook'
+        ? normalizeFacebookUrl(token)
+        : normalizeSoundCloudUrl(token);
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      out.push({ url: normalized, platform });
+    }
+  }
+  return out;
 }
 
 /**
