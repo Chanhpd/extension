@@ -1,12 +1,16 @@
 // Lightweight GitHub update checker & disk manifest watcher for Load-Unpacked installs.
+// Monorepo-safe: filters GitHub Releases strictly by `<extension-folder>-v<version>` tag prefix.
 // Repository: https://github.com/Chanhpd/extension
 
 export const GITHUB_REPO = 'Chanhpd/extension';
 export const GITHUB_BRANCH = 'main';
 export const EXTENSION_SUBDIR = 'soundcloud-tiktok-downloader';
-export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+export const EXTENSION_ID = EXTENSION_SUBDIR;
+export const TAG_PREFIX = `${EXTENSION_ID}-v`;
+export const RELEASES_LIST_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`;
+export const RELEASES_API_URL = RELEASES_LIST_API_URL;
 export const RAW_MANIFEST_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_BRANCH}/${EXTENSION_SUBDIR}/manifest.json`;
-export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
+export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const REPO_URL = `https://github.com/${GITHUB_REPO}`;
 export const MAIN_ZIP_URL = `https://github.com/${GITHUB_REPO}/archive/refs/heads/${GITHUB_BRANCH}.zip`;
 
@@ -38,6 +42,63 @@ export function compareSemver(a, b) {
   return 0;
 }
 
+/**
+ * Extract version string from a monorepo release tag matching `<prefix><semver>`.
+ * Returns empty string if the tag belongs to another extension or does not match.
+ */
+export function extractVersionFromTag(tagName, tagPrefix = TAG_PREFIX) {
+  if (!tagName || !tagPrefix) return '';
+  const escaped = tagPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^${escaped}(\\d+(?:\\.\\d+)*(?:-[^\\s]+)?)$`, 'i');
+  const m = String(tagName).trim().match(re);
+  return m ? m[1] : '';
+}
+
+/**
+ * Find the highest-version non-draft, non-prerelease GitHub Release belonging to `extensionId`.
+ */
+export function findLatestReleaseForExtension(releases, extensionId = EXTENSION_ID) {
+  if (!Array.isArray(releases) || !extensionId) return null;
+  const prefix = `${extensionId}-v`;
+  const lowerId = extensionId.toLowerCase();
+  let best = null;
+
+  for (const rel of releases) {
+    if (!rel || rel.draft || rel.prerelease) continue;
+    const version = extractVersionFromTag(rel.tag_name, prefix);
+    if (!version) continue;
+
+    if (!best || compareSemver(version, best.version) > 0) {
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const exactZip = assets.find(
+        (a) =>
+          typeof a?.name === 'string' &&
+          a.name.toLowerCase().startsWith(lowerId) &&
+          a.name.toLowerCase().endsWith('.zip') &&
+          a?.browser_download_url
+      );
+      const anyZip = assets.find(
+        (a) =>
+          typeof a?.name === 'string' &&
+          a.name.toLowerCase().endsWith('.zip') &&
+          a?.browser_download_url
+      );
+      best = {
+        release: rel,
+        version,
+        downloadUrl:
+          exactZip?.browser_download_url ||
+          anyZip?.browser_download_url ||
+          rel.html_url ||
+          RELEASES_PAGE_URL,
+        releaseUrl: rel.html_url || RELEASES_PAGE_URL,
+      };
+    }
+  }
+
+  return best;
+}
+
 function extractShortNote(body) {
   if (!body || typeof body !== 'string') return '';
   const lines = body
@@ -50,7 +111,8 @@ function extractShortNote(body) {
 }
 
 /**
- * Check GitHub Releases API (preferred) and fall back to raw manifest.json on main branch.
+ * Check GitHub Releases list filtered strictly by `${EXTENSION_ID}-v<version>` tag prefix,
+ * falling back to raw manifest.json in this extension's subdirectory on `main`.
  */
 export async function checkForRemoteUpdate(currentVersion) {
   const now = Date.now();
@@ -66,29 +128,24 @@ export async function checkForRemoteUpdate(currentVersion) {
     checkedAt: now,
   };
 
-  // 1. Check latest GitHub Release first
+  // 1. Check GitHub Releases list and filter strictly by this extension's tag prefix
   try {
-    const res = await fetch(RELEASES_API_URL, {
+    const res = await fetch(RELEASES_LIST_API_URL, {
       cache: 'no-store',
       headers: { Accept: 'application/vnd.github+json' },
     });
     if (res.ok) {
-      const data = await res.json();
-      const rawTag = data?.tag_name || data?.name || '';
-      const latestVersion = String(rawTag).trim().replace(/^v/i, '');
-      if (latestVersion && /^\d+(?:\.\d+)*/.test(latestVersion)) {
-        const assets = Array.isArray(data?.assets) ? data.assets : [];
-        const zipAsset = assets.find(
-          (a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.zip') && a?.browser_download_url
-        );
+      const releases = await res.json();
+      const latest = findLatestReleaseForExtension(releases, EXTENSION_ID);
+      if (latest) {
         return {
           currentVersion: baseResult.currentVersion,
-          latestVersion,
-          hasUpdate: compareSemver(latestVersion, baseResult.currentVersion) > 0,
-          releaseName: data?.name || `v${latestVersion}`,
-          notes: extractShortNote(data?.body),
-          downloadUrl: zipAsset?.browser_download_url || data?.html_url || RELEASES_PAGE_URL,
-          releaseUrl: data?.html_url || RELEASES_PAGE_URL,
+          latestVersion: latest.version,
+          hasUpdate: compareSemver(latest.version, baseResult.currentVersion) > 0,
+          releaseName: latest.release?.name || `${EXTENSION_ID}-v${latest.version}`,
+          notes: extractShortNote(latest.release?.body),
+          downloadUrl: latest.downloadUrl,
+          releaseUrl: latest.releaseUrl,
           source: 'release',
           checkedAt: now,
         };
@@ -98,7 +155,7 @@ export async function checkForRemoteUpdate(currentVersion) {
     // Fall back to raw manifest.json below
   }
 
-  // 2. Fallback: raw manifest.json on main branch (works before first GitHub Release is published)
+  // 2. Fallback: raw manifest.json inside this extension's own directory on main branch
   try {
     const res = await fetch(`${RAW_MANIFEST_URL}?t=${now}`, { cache: 'no-store' });
     if (res.ok) {
@@ -109,7 +166,7 @@ export async function checkForRemoteUpdate(currentVersion) {
           currentVersion: baseResult.currentVersion,
           latestVersion,
           hasUpdate: compareSemver(latestVersion, baseResult.currentVersion) > 0,
-          releaseName: `v${latestVersion}`,
+          releaseName: `${EXTENSION_ID}-v${latestVersion}`,
           notes: 'New version available on GitHub main branch.',
           downloadUrl: MAIN_ZIP_URL,
           releaseUrl: REPO_URL,

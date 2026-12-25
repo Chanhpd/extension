@@ -48,13 +48,14 @@ Extension trình duyệt (Manifest V3) dành cho Chrome / Edge / Brave giúp t�
 
 ---
 
-## Cập nhật tự động (GitHub: `Chanhpd/extension`)
+## Cập nhật tự động (Monorepo GitHub: `Chanhpd/extension`)
 
-- **Mặc định (In-App Update Checker + Auto-Reload):** Extension tự kiểm tra bản mới mỗi 12 tiếng từ GitHub Releases (có nút **Check** & **Reload** trong **Settings → General → Updates**). Khi có bản mới sẽ hiện badge **`NEW`** trên icon và banner tải về ngay trong Popup. Sau khi giải nén đè file mới, extension tự phát hiện `manifest.json` thay đổi và tự `chrome.runtime.reload()` (khi không có file nào đang tải).
+- **Check độc lập theo từng extension:** sử dụng tag prefix **`soundcloud-tiktok-downloader-v<version>`** nên sau này repo có thêm extension khác cũng không bị báo nhầm bản cập nhật.
+- **Mặc định (In-App Update Checker + Auto-Reload):** Extension tự kiểm tra bản mới mỗi 12 tiếng từ GitHub Releases (có nút **Check** & **Reload** trong **Settings → General → Updates**), fallback đọc riêng `soundcloud-tiktok-downloader/manifest.json` trên `main`. Khi giải nén đè file mới, extension tự phát hiện `manifest.json` thay đổi và tự `chrome.runtime.reload()` (khi không có file nào đang tải).
 - **Tùy chọn 1-click & tự động cập nhật ngầm mỗi 6 tiếng** (ở thư mục [`scripts/`](../scripts/)):
   - macOS: `update-mac.command` (1 click) / `enable-auto-update-mac.command` (bật/tắt `launchd`, 0 RAM khi chờ).
   - Windows: `update-win.bat` (1 click) / `enable-auto-update-win.bat` (bật/tắt `Task Scheduler`).
-- **Tác giả phát hành bản mới:** tăng `version` trong `manifest.json` rồi chạy `./scripts/build-release.sh` để đóng gói file `.zip` chuẩn cho GitHub Releases.
+- **Tác giả phát hành bản mới:** tăng `version` trong `manifest.json` rồi chạy `./scripts/build-release.sh soundcloud-tiktok-downloader` (hoặc `--all`) để đóng gói `.zip` và nhận lệnh `gh release create` đúng tag.
 
 ---
 
