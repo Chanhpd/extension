@@ -200,6 +200,43 @@
     }
   }
 
+  function applyPlaybackRate(rate) {
+    const clamped = Math.max(0.2, Math.min(6, Math.round((Number(rate) || 1) * 100) / 100));
+    const nativeRate = Math.min(2, Math.max(0.25, clamped));
+
+    // Sync YouTube's own sessionStorage so changing videos doesn't snap back to a stale 2.0x
+    try {
+      window.sessionStorage?.setItem(
+        'yt-player-playback-rate',
+        JSON.stringify({ data: String(nativeRate), creation: Date.now() })
+      );
+    } catch {
+      // ignore storage errors
+    }
+
+    // Sync YouTube's native player API when within native range (0.25x..2.0x)
+    try {
+      const player = document.getElementById('movie_player');
+      if (clamped <= 2 && player && typeof player.setPlaybackRate === 'function') {
+        player.setPlaybackRate(clamped);
+      }
+    } catch {
+      // ignore player API quirks
+    }
+
+    // Always apply exact rate directly to the active <video> element (supports 0.1 steps & >2.0x)
+    try {
+      const v =
+        document.querySelector('ytd-reel-video-renderer[is-active] video') ||
+        document.querySelector('#movie_player video.html5-main-video') ||
+        document.querySelector('video.html5-main-video') ||
+        document.querySelector('video');
+      if (v) v.playbackRate = clamped;
+    } catch {
+      // ignore
+    }
+  }
+
   // Passive fetch hook for /youtubei/v1/player (+ optional ad-slot stripping when ytHideAds is ON)
   const origFetch = window.fetch;
   if (typeof origFetch === 'function') {
@@ -247,6 +284,8 @@
       inspectActivePlayer();
     } else if (event.data.type === 'SET_MAX_QUALITY') {
       applyMaxQuality(event.data.preferred || 'hd1080');
+    } else if (event.data.type === 'SET_PLAYBACK_RATE') {
+      applyPlaybackRate(event.data.rate);
     } else if (event.data.type === 'SET_HIDE_ADS') {
       hideAdsEnabled = Boolean(event.data.enabled);
       try {

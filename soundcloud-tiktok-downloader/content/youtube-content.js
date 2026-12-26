@@ -37,6 +37,10 @@
   let wasAdShowing = false;
   let preAdState = null;
 
+  // Speed sync state
+  let isApplyingSpeed = false;
+  let lastVideoChangeAt = 0;
+
   // Enhancer state per video
   let currentVideoId = '';
   let loopA = null;
@@ -205,7 +209,8 @@
 
     if (isAdShowing) {
       if (!wasAdShowing) {
-        preAdState = v ? { muted: v.muted, playbackRate: v.playbackRate } : null;
+        const safeRate = v && Number.isFinite(v.playbackRate) && v.playbackRate <= 6 ? v.playbackRate : 1;
+        preAdState = v ? { muted: v.muted, playbackRate: safeRate } : null;
         wasAdShowing = true;
       }
 
@@ -382,8 +387,13 @@
   function setPlaybackSpeed(rate, persist = true) {
     const v = getActiveVideoElement();
     if (!v) return;
-    const clamped = Math.max(0.2, Math.min(6, Math.round(rate * 100) / 100));
+    const clamped = Math.max(0.2, Math.min(6, Math.round((Number(rate) || 1) * 100) / 100));
+    isApplyingSpeed = true;
     v.playbackRate = clamped;
+    requestBridge('SET_PLAYBACK_RATE', { rate: clamped });
+    setTimeout(() => {
+      isApplyingSpeed = false;
+    }, 150);
     updateEnhancerBarUi();
     if (persist && settings.ytRememberSpeed) {
       settings.ytPreferredSpeed = clamped;
@@ -695,7 +705,24 @@
         }
       }
     });
-    videoEl.addEventListener('ratechange', () => updateEnhancerBarUi());
+    videoEl.addEventListener('ratechange', () => {
+      updateEnhancerBarUi();
+      if (
+        !isApplyingSpeed &&
+        !wasAdShowing &&
+        settings.ytRememberSpeed &&
+        Date.now() - lastVideoChangeAt > 2000 &&
+        Number.isFinite(videoEl.playbackRate) &&
+        videoEl.playbackRate >= 0.2 &&
+        videoEl.playbackRate <= 6
+      ) {
+        const nextRate = Math.round(videoEl.playbackRate * 100) / 100;
+        if (Math.abs((settings.ytPreferredSpeed || 1) - nextRate) > 0.01) {
+          settings.ytPreferredSpeed = nextRate;
+          safeSendMessage({ type: 'UPDATE_SETTINGS', settings: { ytPreferredSpeed: nextRate } });
+        }
+      }
+    });
   }
 
   function captureVideoScreenshot() {
@@ -1082,6 +1109,7 @@
 
   function onVideoChanged(newId) {
     currentVideoId = newId;
+    lastVideoChangeAt = Date.now();
     loopA = null;
     loopB = null;
     loopActive = false;
@@ -1091,8 +1119,10 @@
       if (settings.ytAutoMaxQuality !== false) {
         setTimeout(() => requestBridge('SET_MAX_QUALITY', { preferred: 'hd1080' }), 900);
       }
-      if (settings.ytRememberSpeed && settings.ytPreferredSpeed && settings.ytPreferredSpeed !== 1) {
-        setTimeout(() => setPlaybackSpeed(settings.ytPreferredSpeed, false), 700);
+      if (settings.ytRememberSpeed) {
+        const targetSpeed = Math.max(0.2, Math.min(6, Number(settings.ytPreferredSpeed) || 1));
+        setTimeout(() => setPlaybackSpeed(targetSpeed, false), 400);
+        setTimeout(() => setPlaybackSpeed(targetSpeed, false), 1100);
       }
     }
   }
