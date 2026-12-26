@@ -120,10 +120,31 @@ if curl -fsSL -H "Accept: application/vnd.github+json" \
   HAS_RELEASES=1
 fi
 
+resolve_ext_id() {
+  local ext_dir="$1"
+  if [[ -n "${TARGET_EXT}" ]]; then
+    echo "${TARGET_EXT}"
+    return
+  fi
+  local id_file="${ext_dir}/updater/.ext-id"
+  if [[ -f "${id_file}" ]]; then
+    local saved_id
+    saved_id="$(tr -d '\r\n' < "${id_file}" | xargs)"
+    if [[ -n "${saved_id}" ]]; then
+      echo "${saved_id}"
+      return
+    fi
+  fi
+  # Fallback to folder name with any trailing "-vX.Y.Z" stripped (handles unzipping release zips)
+  local base
+  base="$(basename "${ext_dir}")"
+  echo "${base}" | sed -E 's/-v[0-9]+(\.[0-9]+)*(-[^ ]+)?$//'
+}
+
 update_single_extension() {
   local ext_dir="$1"
   local ext_id
-  ext_id="$(basename "${ext_dir}")"
+  ext_id="$(resolve_ext_id "${ext_dir}")"
   local local_ver
   local_ver="$(get_version "${ext_dir}/manifest.json")"
   log "[${ext_id}] Current: v${local_ver}"
@@ -237,7 +258,11 @@ PY
   fi
 
   if command -v rsync >/dev/null 2>&1; then
-    rsync -a --delete --exclude "_metadata/" --exclude ".DS_Store" "${src_ext_dir}/" "${ext_dir}/"
+    if [[ "${is_branch_zip}" -eq 1 ]]; then
+      rsync -a --delete --exclude "_metadata/" --exclude "updater/" --exclude ".DS_Store" "${src_ext_dir}/" "${ext_dir}/"
+    else
+      rsync -a --delete --exclude "_metadata/" --exclude ".DS_Store" "${src_ext_dir}/" "${ext_dir}/"
+    fi
   else
     cp -R "${src_ext_dir}/." "${ext_dir}/"
   fi

@@ -56,8 +56,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$releases = @();" ^
   "try { $releases = Invoke-RestMethod -Uri ('https://api.github.com/repos/' + $repo + '/releases?per_page=30') -Headers @{Accept='application/vnd.github+json'} } catch {}" ^
   "foreach ($dir in $extDirs) {" ^
-  "  $extId = $dir.Name;" ^
   "  $extDir = $dir.FullName;" ^
+  "  $extId = $dir.Name;" ^
+  "  $idFile = Join-Path (Join-Path $extDir 'updater') '.ext-id';" ^
+  "  if ($targetExt) { $extId = $targetExt }" ^
+  "  elseif (Test-Path $idFile) { $saved = (Get-Content $idFile -Raw).Trim(); if ($saved) { $extId = $saved } }" ^
+  "  else { $extId = ($extId -replace '-v\d+(\.\d+)*(-[^\s]+)?$','') }" ^
   "  $localVer = (Get-Content (Join-Path $extDir 'manifest.json') -Raw | ConvertFrom-Json).version;" ^
   "  if (-not $silent) { Write-Host ('[' + $extId + '] Current: v' + $localVer) }" ^
   "  $prefix = $extId + '-v';" ^
