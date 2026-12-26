@@ -205,6 +205,12 @@ function classifyMimeAndItag(fmt) {
   };
 }
 
+function sourceRank(source) {
+  if (source === 'api') return 0; // InnerTube ANDROID_VR / IOS direct URLs (no PoToken required)
+  if (source === 'live') return 1; // Active webRequest playback URLs
+  return 2; // Desktop ytInitialPlayerResponse (bridge) — often 403 without PoToken
+}
+
 function dedupeAndSortVideos(streams) {
   const map = new Map();
   for (const s of streams || []) {
@@ -213,10 +219,11 @@ function dedupeAndSortVideos(streams) {
     if (!map.has(key)) map.set(key, s);
   }
   return Array.from(map.values()).sort((a, b) => {
-    // Prefer H.264 MP4 (QuickTime compatible) first, then live-captured URLs, then highest height & bitrate
+    // Prefer H.264 MP4 (QuickTime compatible) first, then highest height, then source priority (api > live > bridge), then bitrate
     if (Boolean(a.isAvcMp4) !== Boolean(b.isAvcMp4)) return a.isAvcMp4 ? -1 : 1;
     if ((b.height || 0) !== (a.height || 0)) return (b.height || 0) - (a.height || 0);
-    if ((a.source === 'live') !== (b.source === 'live')) return a.source === 'live' ? -1 : 1;
+    const rankDiff = sourceRank(a.source) - sourceRank(b.source);
+    if (rankDiff !== 0) return rankDiff;
     return (b.bitrate || 0) - (a.bitrate || 0);
   });
 }
@@ -230,7 +237,8 @@ function dedupeAndSortAudios(streams) {
   }
   return Array.from(map.values()).sort((a, b) => {
     if (Boolean(a.isMp4Audio) !== Boolean(b.isMp4Audio)) return a.isMp4Audio ? -1 : 1;
-    if ((a.source === 'live') !== (b.source === 'live')) return a.source === 'live' ? -1 : 1;
+    const rankDiff = sourceRank(a.source) - sourceRank(b.source);
+    if (rankDiff !== 0) return rankDiff;
     return (b.bitrate || 0) - (a.bitrate || 0);
   });
 }
@@ -442,6 +450,8 @@ async function fetchViaInnerTube(videoId) {
   const clients = [
     {
       name: 'ANDROID_VR',
+      dnrTag: 'vr',
+      credentials: 'omit',
       context: {
         client: {
           clientName: 'ANDROID_VR',
@@ -463,6 +473,8 @@ async function fetchViaInnerTube(videoId) {
     },
     {
       name: 'IOS',
+      dnrTag: 'ios',
+      credentials: 'omit',
       context: {
         client: {
           clientName: 'IOS',
@@ -483,6 +495,8 @@ async function fetchViaInnerTube(videoId) {
     },
     {
       name: 'WEB_EMBEDDED_PLAYER',
+      dnrTag: 'web',
+      credentials: 'include',
       context: {
         client: {
           clientName: 'WEB_EMBEDDED_PLAYER',
@@ -504,16 +518,20 @@ async function fetchViaInnerTube(videoId) {
 
   for (const client of clients) {
     try {
-      const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-        method: 'POST',
-        headers: client.headers,
-        body: JSON.stringify({
-          videoId,
-          context: client.context,
-          contentCheckOk: true,
-          racyCheckOk: true,
-        }),
-      });
+      const res = await fetch(
+        `https://www.youtube.com/youtubei/v1/player?prettyPrint=false&mdpro=${client.dnrTag}`,
+        {
+          method: 'POST',
+          credentials: client.credentials,
+          headers: client.headers,
+          body: JSON.stringify({
+            videoId,
+            context: client.context,
+            contentCheckOk: true,
+            racyCheckOk: true,
+          }),
+        }
+      );
       if (!res.ok) continue;
       const json = await res.json();
       const parsed = parseYouTubePlayerResponse(json, videoId);

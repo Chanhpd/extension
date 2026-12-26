@@ -66,13 +66,19 @@ async function fetchCoverArt(artworkUrl, signal) {
   }
 }
 
+function getCredentialsModeForUrl(url) {
+  const isMobileClientYt =
+    /googlevideo\.com/i.test(url) && /[?&]c=(?:ANDROID_VR|IOS|ANDROID)\b/i.test(url);
+  return isMobileClientYt ? 'omit' : 'include';
+}
+
 /**
- * Fetch a media URL with credentials included (needed for TikTok signed CDN URLs)
- * and report streaming download progress.
+ * Fetch a media URL with credentials included (needed for TikTok signed CDN URLs;
+ * omitted for unauthenticated YouTube ANDROID_VR/IOS googlevideo URLs).
  */
 async function fetchCandidateMedia(url, { signal, onProgress, minBytes = 2048 }) {
   const res = await fetch(url, {
-    credentials: 'include',
+    credentials: getCredentialsModeForUrl(url),
     signal,
   });
   if (!res.ok) {
@@ -138,7 +144,10 @@ async function fetchYouTubeMedia(url, { signal, onProgress, minBytes = 2048 }) {
         const end = Math.min(clen - 1, start + CHUNK_SIZE - 1);
         const u = new URL(url);
         u.searchParams.set('range', `${start}-${end}`);
-        const res = await fetch(u.toString(), { credentials: 'include', signal });
+        const res = await fetch(u.toString(), {
+          credentials: getCredentialsModeForUrl(url),
+          signal,
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const ct = (res.headers.get('content-type') || '').toLowerCase();
         if (ct.includes('text/html') || ct.includes('application/json')) {

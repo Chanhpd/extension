@@ -830,10 +830,12 @@ async function runDownloadJob(job) {
     const ytNeedsStreamRefresh =
       platform === 'youtube' &&
       job.url &&
-      !(
-        job.track?.dashVideoStreams?.some((v) => v.isAvcMp4) &&
-        job.track?.dashAudioStreams?.some((a) => a.isMp4Audio)
-      );
+      (Boolean(job.retried) ||
+        !job.track?.innerTubeResolved ||
+        !(
+          job.track?.dashVideoStreams?.some((v) => v.isAvcMp4) &&
+          job.track?.dashAudioStreams?.some((a) => a.isMp4Audio)
+        ));
 
     if ((!job.track?.id && job.url) || fbNeedsH264Refresh || ytNeedsStreamRefresh) {
       try {
@@ -867,19 +869,20 @@ async function runDownloadJob(job) {
     if (platform === 'youtube') {
       requestedFormat = job.formatOverride || settings.youtubeFormatPreference || 'mp4_1080';
       const liveYt = getLiveYouTubeMedia(job.url || job.track?.permalinkUrl, null);
+      // Keep fresh InnerTube (api) streams ahead of live/bridge streams to avoid 403 on PoToken-gated web URLs
       const trackWithLive = {
         ...job.track,
         progressiveStreams: [
-          ...(liveYt.progressiveStreams || []),
           ...(job.track?.progressiveStreams || []),
+          ...(liveYt.progressiveStreams || []),
         ],
         dashVideoStreams: [
-          ...(liveYt.dashVideoStreams || []),
           ...(job.track?.dashVideoStreams || []),
+          ...(liveYt.dashVideoStreams || []),
         ],
         dashAudioStreams: [
-          ...(liveYt.dashAudioStreams || []),
           ...(job.track?.dashAudioStreams || []),
+          ...(liveYt.dashAudioStreams || []),
         ],
       };
       stream = buildYouTubeStreamPlan(trackWithLive, requestedFormat);
